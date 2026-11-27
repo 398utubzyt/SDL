@@ -498,7 +498,26 @@ typedef struct SDL_GPUSampler SDL_GPUSampler;
  */
 typedef struct SDL_GPUShader SDL_GPUShader;
 
+/**
+ * An opaque handle representing a descriptor set layout object.
+ *
+ * \since This struct is available since SDL 3.6.0.
+ *
+ * \sa SDL_CreateGPUDescriptorSetLayout
+ * \sa SDL_CreateGPUDescriptorSet
+ * \sa SDL_ReleaseGPUDescriptorSetLayout
+ */
 typedef struct SDL_GPUDescriptorSetLayout SDL_GPUDescriptorSetLayout;
+
+/**
+ * An opaque handle representing a descriptor set object.
+ *
+ * \since This struct is available since SDL 3.6.0.
+ *
+ * \sa SDL_CreateGPUDescriptorSet
+ * \sa SDL_BindGPUDescriptorSets
+ * \sa SDL_ReleaseGPUDescriptorSetLayout
+ */
 typedef struct SDL_GPUDescriptorSet SDL_GPUDescriptorSet;
 
 /**
@@ -1021,6 +1040,13 @@ typedef enum SDL_GPUTransferBufferUsage
     SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD
 } SDL_GPUTransferBufferUsage;
 
+/**
+ * Specifies the format of a descriptor range.
+ *
+ * \since This enum is available since SDL 3.6.0.
+ *
+ * \sa SDL_CreateGPUDescriptorSetLayout
+ */
 typedef enum SDL_GPUDescriptorRangeType
 {
     SDL_GPU_DESCRIPTORRANGETYPE_INVALID,
@@ -1033,20 +1059,19 @@ typedef enum SDL_GPUDescriptorRangeType
     SDL_GPU_DESCRIPTORRANGETYPE_RENDER_TARGET   /**< A range of render target resources. */
 } SDL_GPUDescriptorRangeType;
 
+/**
+ * Specifies which shader stages a descriptor set will be visible to.
+ *
+ * \since This datatype is available since SDL 3.6.0.
+ *
+ * \sa SDL_CreateGPUDescriptorSetLayout
+ */
 typedef Uint32 SDL_GPUShaderVisibility;
 
 #define SDL_GPU_SHADERVISIBILITY_NONE     0         /**< No shader stages. */
 #define SDL_GPU_SHADERVISIBILITY_VERTEX   (1u << 0) /**< Vertex stage. */
 #define SDL_GPU_SHADERVISIBILITY_FRAGMENT (1u << 1) /**< Fragment stage. */
 #define SDL_GPU_SHADERVISIBILITY_COMPUTE  (1u << 2) /**< Compute stage. */
-
-typedef struct SDL_GPUDescriptorRangeDesc
-{
-    Uint32 binding;
-    Uint32 count;
-    SDL_GPUDescriptorRangeType type;
-    SDL_GPUShaderVisibility visibility;
-} SDL_GPUDescriptorRangeDesc;
 
 /**
  * Specifies which stage a shader program corresponds to.
@@ -1415,13 +1440,6 @@ typedef enum SDL_GPUSwapchainComposition
     SDL_GPU_SWAPCHAINCOMPOSITION_HDR10_ST2084
 } SDL_GPUSwapchainComposition;
 
-typedef struct SDL_GPUDescriptorSetLocation
-{
-    SDL_GPUDescriptorSet *set;
-    Uint32 binding;
-    Uint32 array_element;
-} SDL_GPUDescriptorSetLocation;
-
 /* Structures */
 
 /**
@@ -1787,13 +1805,6 @@ typedef struct SDL_GPUColorTargetBlendState
     Uint8 padding2;
 } SDL_GPUColorTargetBlendState;
 
-typedef struct SDL_GPUDescriptorOffset
-{
-    Uint32 byte_offset;
-    Uint32 range_offset;
-    Uint32 element_index;
-} SDL_GPUDescriptorOffset;
-
 /**
  * A structure specifying code and metadata for creating a shader object.
  *
@@ -1818,12 +1829,56 @@ typedef struct SDL_GPUShaderCreateInfo
     SDL_PropertiesID props;       /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUShaderCreateInfo;
 
+/**
+ * A structure specifying a location within a descriptor set.
+ *
+ * \since This struct is available since SDL 3.6.0.
+ *
+ * \sa SDL_WriteGPUSamplerToDescriptorSet
+ * \sa SDL_WriteGPUTextureToDescriptorSet
+ * \sa SDL_WriteGPUBufferToDescriptorSet
+ * \sa SDL_CopyGPUDescriptorSetToDescriptorSet
+ */
+typedef struct SDL_GPUDescriptorSetLocation
+{
+    SDL_GPUDescriptorSet *set;  /**< The descriptor set to use. */
+    Uint32 binding;             /**< The starting binding index within the descriptor set. */
+    Uint32 array_element;       /**< The starting array index within the resource. */
+} SDL_GPUDescriptorSetLocation;
+
+/**
+ * A structure specifying a range of descriptors in a descriptor set layout
+ * object.
+ *
+ * \since This struct is available since SDL 3.6.0.
+ *
+ * \sa SDL_CreateGPUDescriptorSetLayout
+ * \sa SDL_GPUDescriptorRangeType
+ * \sa SDL_GPUShaderVisibility
+ */
+typedef struct SDL_GPUDescriptorRangeDesc
+{
+    Uint32 binding;                      /**< The first binding index of the range. */
+    Uint32 count;                        /**< The number of resources contained in the range. */
+    SDL_GPUDescriptorRangeType type;     /**< The type of resources contained in the range. */
+    SDL_GPUShaderVisibility visibility;  /**< The shader stages the range is visible to. */
+} SDL_GPUDescriptorRangeDesc;
+
+/**
+ * A structure specifying binding ranges for creating a descriptor set layout
+ * object.
+ *
+ * \since This struct is available since SDL 3.6.0.
+ *
+ * \sa SDL_CreateGPUDescriptorSetLayout
+ * \sa SDL_GPUDescriptorRangeDesc
+ */
 typedef struct SDL_GPUDescriptorSetLayoutCreateInfo
 {
-    const SDL_GPUDescriptorRangeDesc *ranges;
-    Uint32 num_ranges;
+    const SDL_GPUDescriptorRangeDesc *ranges;  /**< A pointer to an array of descriptor ranges. */
+    Uint32 num_ranges;                         /**< The number of descriptor ranges in the array pointed to. */
 
-    SDL_PropertiesID props; /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
+    SDL_PropertiesID props;                    /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUDescriptorSetLayoutCreateInfo;
 
 /**
@@ -2006,12 +2061,6 @@ typedef struct SDL_GPUGraphicsPipelineTargetInfo
     Uint8 padding3;
 } SDL_GPUGraphicsPipelineTargetInfo;
 
-typedef struct SDL_GPUPipelineLayout
-{
-    SDL_GPUDescriptorSetLayout *const *set_layouts;
-    Uint32 num_sets;
-} SDL_GPUPipelineLayout;
-
 /**
  * A structure specifying the parameters of a graphics pipeline state.
  *
@@ -2066,6 +2115,21 @@ typedef struct SDL_GPUComputePipelineCreateInfo
 
     SDL_PropertiesID props;                 /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUComputePipelineCreateInfo;
+
+/**
+ * A structure specifying the resource layout of a pipeline object.
+ *
+ * \since This struct is available since SDL 3.6.0.
+ *
+ * \sa SDL_CreateGPUGraphicsPipeline
+ * \sa SDL_CreateGPUComputePipeline
+ * \sa SDL_GPUDescriptorSetLayout
+ */
+typedef struct SDL_GPUPipelineLayout
+{
+    SDL_GPUDescriptorSetLayout *const *set_layouts;  /**< A pointer to an array of descriptor set layout objects describing the layout of each descriptor set in the pipeline. */
+    Uint32 num_sets;                                 /**< The number of descriptor sets used by the pipeline. */
+} SDL_GPUPipelineLayout;
 
 /**
  * A structure specifying the parameters of a color target used by a render
@@ -2511,11 +2575,11 @@ typedef struct SDL_GPUVulkanOptions
 {
     Uint32 vulkan_api_version; /**< The Vulkan API version to request for the instance. Use Vulkan's VK_MAKE_VERSION or VK_MAKE_API_VERSION. */
     void *feature_list; /**< Pointer to the first element of a chain of Vulkan feature structs. (Requires API version 1.1 or higher.)*/
-	void *vulkan_10_physical_device_features; /**< Pointer to a VkPhysicalDeviceFeatures struct to enable additional Vulkan 1.0 features. */
-	Uint32 device_extension_count; /**< Number of additional device extensions to require. */
-	const char **device_extension_names; /**< Pointer to a list of additional device extensions to require. */
-	Uint32 instance_extension_count; /**< Number of additional instance extensions to require. */
-	const char **instance_extension_names; /**< Pointer to a list of additional instance extensions to require. */
+    void *vulkan_10_physical_device_features; /**< Pointer to a VkPhysicalDeviceFeatures struct to enable additional Vulkan 1.0 features. */
+    Uint32 device_extension_count; /**< Number of additional device extensions to require. */
+    const char **device_extension_names; /**< Pointer to a list of additional device extensions to require. */
+    Uint32 instance_extension_count; /**< Number of additional instance extensions to require. */
+    const char **instance_extension_names; /**< Pointer to a list of additional instance extensions to require. */
 } SDL_GPUVulkanOptions;
 
 /**
@@ -3171,10 +3235,44 @@ extern SDL_DECLSPEC SDL_GPUShader * SDLCALL SDL_CreateGPUShader(
 
 #define SDL_PROP_GPU_SHADER_CREATE_NAME_STRING "SDL.gpu.shader.create.name"
 
+/**
+ * Creates a descriptor set layout object to be used in describing the layout
+ * of descriptor set objects and pipeline resources.
+ *
+ * \param device a GPU Context.
+ * \param createinfo a struct describing the state of the descriptor set
+ *                   layout to create.
+ * \returns a descriptor set layout object on success, or NULL on failure;
+ *          call SDL_GetError() for more information.
+ *
+ * \since This function is available since SDL 3.6.0.
+ *
+ * \sa SDL_CreateGPUDescriptorSet
+ * \sa SDL_ReleaseGPUDescriptorSetLayout
+ */
 extern SDL_DECLSPEC SDL_GPUDescriptorSetLayout * SDLCALL SDL_CreateGPUDescriptorSetLayout(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLayoutCreateInfo *createinfo);
 
+/**
+ * Creates a descriptor set object to be used in passing resources to
+ * shader programs.
+ *
+ * \param device a GPU Context.
+ * \param layout a descriptor set layout object to create the descriptor set
+ *               with.
+ * \returns a descriptor set object on success, or NULL on failure; call
+ *          SDL_GetError() for more information.
+ *
+ * \since This function is available since SDL 3.6.0.
+ *
+ * \sa SDL_WriteGPUSamplerToDescriptorSet
+ * \sa SDL_WriteGPUTextureToDescriptorSet
+ * \sa SDL_WriteGPUBufferToDescriptorSet
+ * \sa SDL_CopyGPUDescriptorSetToDescriptorSet
+ * \sa SDL_BindGPUDescriptorSets
+ * \sa SDL_ReleaseGPUDescriptorSet
+ */
 extern SDL_DECLSPEC SDL_GPUDescriptorSet * SDLCALL SDL_CreateGPUDescriptorSet(
     SDL_GPUDevice *device,
     SDL_GPUDescriptorSetLayout *layout);
@@ -3535,10 +3633,36 @@ extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUComputePipeline(
     SDL_GPUDevice *device,
     SDL_GPUComputePipeline *compute_pipeline);
 
+/**
+ * Frees the given descriptor set layout as soon as it is safe to do so.
+ *
+ * You must not reference the descriptor set layout after calling this
+ * function.
+ *
+ * It is safe to pass NULL for `layout`, in that case this function is a
+ * no-op.
+ *
+ * \param device a GPU context.
+ * \param layout a descriptor set layout to be destroyed.
+ *
+ * \since This function is available since SDL 3.6.0.
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUDescriptorSetLayout(
     SDL_GPUDevice *device,
     SDL_GPUDescriptorSetLayout *layout);
 
+/**
+ * Frees the given descriptor set as soon as it is safe to do so.
+ *
+ * You must not reference the descriptor set after calling this function.
+ *
+ * It is safe to pass NULL for `set`, in that case this function is a no-op.
+ *
+ * \param device a GPU context.
+ * \param set a descriptor set to be destroyed.
+ *
+ * \since This function is available since SDL 3.6.0.
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUDescriptorSet(
     SDL_GPUDevice *device,
     SDL_GPUDescriptorSet *set);
@@ -3677,36 +3801,123 @@ extern SDL_DECLSPEC void SDLCALL SDL_PushGPUComputeUniformData(
 
 /* Descriptor Set */
 
+/**
+ * Writes a combined texture and sampler to a descriptor set.
+ *
+ * \param device a GPU context.
+ * \param dst the descriptor set location to write to.
+ * \param binding the texture sampler binding to write.
+ *
+ * \since This function is available since SDL 3.6.0.
+ *
+ * \sa SDL_CycleGPUDescriptorSet
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUSamplerToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *dst,
     SDL_GPUTextureSamplerBinding *binding);
 
+/**
+ * Writes a storage texture to a descriptor set.
+ *
+ * \param device a GPU context.
+ * \param dst the descriptor set location to write to.
+ * \param texture the storage texture to write.
+ *
+ * \since This function is available since SDL 3.6.0.
+ *
+ * \sa SDL_CycleGPUDescriptorSet
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUTextureToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *dst,
     SDL_GPUTexture *texture);
 
+/**
+ * Writes a storage buffer to a descriptor set.
+ *
+ * \param device a GPU context.
+ * \param dst the descriptor set location to write to.
+ * \param binding the buffer binding to write.
+ *
+ * \since This function is available since SDL 3.6.0.
+ *
+ * \sa SDL_CycleGPUDescriptorSet
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUBufferToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *dst,
     SDL_GPUBufferBinding *binding);
 
+/**
+ * Copies the data from one descriptor set to another.
+ *
+ * \param device a GPU context.
+ * \param src the starting descriptor set location to copy from.
+ * \param dst the starting descriptor set location to write to.
+ * \param num_descriptors the number of descriptors within the set to copy.
+ *
+ * \since This function is available since SDL 3.6.0.
+ *
+ * \sa SDL_CycleGPUDescriptorSet
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_CopyGPUDescriptorSetToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *src,
     const SDL_GPUDescriptorSetLocation *dst,
     Uint32 num_descriptors);
 
+/**
+ * Cycles a descriptor set if it is already bound.
+ *
+ * Used to avoid overwriting a descriptor set while it is in use by the GPU.
+ *
+ * \param device a GPU context.
+ * \param set the descriptor set to cycle.
+ *
+ * \since This function is available since SDL 3.6.0.
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_CycleGPUDescriptorSet(
     SDL_GPUDevice *device,
     SDL_GPUDescriptorSet *set);
 
+/**
+ * Binds descriptor sets to be used in a graphics pipeline.
+ *
+ * This can be called before binding a graphics pipeline, but the layout of
+ * the descriptor sets must match the pipeline resource layout. If the layout
+ * does not match, or the pipeline was not created with an explicit pipeline
+ * layout, then it is undefined behavior.
+ *
+ * \param command_buffer a command buffer.
+ * \param sets an array of descriptor sets to bind.
+ * \param num_sets the number of descriptor sets contained in the array.
+ *
+ * \since This function is available since SDL 3.6.0.
+ *
+ * \sa SDL_BindGPUComputeDescriptorSets
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_BindGPUGraphicsDescriptorSets(
     SDL_GPUCommandBuffer *command_buffer,
     SDL_GPUDescriptorSet *const *sets,
     Uint32 num_sets);
 
+/**
+ * Binds descriptor sets to be used in a compute pipeline.
+ *
+ * This can be called before binding a compute pipeline, but the layout of
+ * the descriptor sets must match the pipeline resource layout. If the layout
+ * does not match, or the pipeline was not created with an explicit pipeline
+ * layout, then it is undefined behavior.
+ *
+ * \param command_buffer a command buffer.
+ * \param sets an array of descriptor sets to bind.
+ * \param num_sets the number of descriptor sets contained in the array.
+ *
+ * \since This function is available since SDL 3.6.0.
+ *
+ * \sa SDL_BindGPUGraphicsDescriptorSets
+ */
 extern SDL_DECLSPEC void SDLCALL SDL_BindGPUComputeDescriptorSets(
     SDL_GPUCommandBuffer *command_buffer,
     SDL_GPUDescriptorSet *const *sets,

@@ -1145,7 +1145,7 @@ struct D3D12Shader
     Uint32 numStorageTextures;
 };
 
-typedef struct D3D12GraphicsRootSignature
+typedef struct D3D12ImplicitGraphicsRootSignature
 {
     ID3D12RootSignature *handle;
 
@@ -1162,22 +1162,30 @@ typedef struct D3D12GraphicsRootSignature
     Sint32 fragmentStorageBufferRootIndex;
 
     Sint32 fragmentUniformBufferRootIndex[MAX_UNIFORM_BUFFERS_PER_STAGE];
-} D3D12GraphicsRootSignature;
+} D3D12ImplicitGraphicsRootSignature;
 
 struct D3D12GraphicsPipeline
 {
     GraphicsPipelineCommonHeader header;
 
     ID3D12PipelineState *pipelineState;
-    D3D12GraphicsRootSignature *rootSignature;
+
+    union
+    {
+        D3D12ImplicitGraphicsRootSignature *implicitSignature;
+        D3D12ImplicitGraphicsRootSignature *explicitSignature;
+    };
+
     SDL_GPUPrimitiveType primitiveType;
 
     Uint32 vertexStrides[MAX_VERTEX_BUFFERS];
 
+    bool isImplicit;
+
     SDL_AtomicInt referenceCount;
 };
 
-typedef struct D3D12ComputeRootSignature
+typedef struct D3D12ImplicitComputeRootSignature
 {
     ID3D12RootSignature *handle;
 
@@ -1188,14 +1196,21 @@ typedef struct D3D12ComputeRootSignature
     Sint32 readWriteStorageTextureRootIndex;
     Sint32 readWriteStorageBufferRootIndex;
     Sint32 uniformBufferRootIndex[MAX_UNIFORM_BUFFERS_PER_STAGE];
-} D3D12ComputeRootSignature;
+} D3D12ImplicitComputeRootSignature;
 
 struct D3D12ComputePipeline
 {
     ComputePipelineCommonHeader header;
 
     ID3D12PipelineState *pipelineState;
-    D3D12ComputeRootSignature *rootSignature;
+
+    union
+    {
+        D3D12ImplicitComputeRootSignature *implicitSignature;
+        D3D12ImplicitComputeRootSignature *explicitSignature;
+    };
+
+    bool isImplicit;
 
     SDL_AtomicInt referenceCount;
 };
@@ -1500,8 +1515,8 @@ static void D3D12_INTERNAL_DestroySampler(
     SDL_free(sampler);
 }
 
-static void D3D12_INTERNAL_DestroyGraphicsRootSignature(
-    D3D12GraphicsRootSignature *rootSignature)
+static void D3D12_INTERNAL_DestroyImplicitGraphicsRootSignature(
+    D3D12ImplicitGraphicsRootSignature *rootSignature)
 {
     if (!rootSignature) {
         return;
@@ -1518,12 +1533,18 @@ static void D3D12_INTERNAL_DestroyGraphicsPipeline(
     if (graphicsPipeline->pipelineState) {
         ID3D12PipelineState_Release(graphicsPipeline->pipelineState);
     }
-    D3D12_INTERNAL_DestroyGraphicsRootSignature(graphicsPipeline->rootSignature);
+
+    if (graphicsPipeline->isImplicit) {
+        D3D12_INTERNAL_DestroyImplicitGraphicsRootSignature(graphicsPipeline->implicitSignature);
+    } else {
+        // TODO
+        D3D12_INTERNAL_DestroyImplicitGraphicsRootSignature(graphicsPipeline->explicitSignature);
+    }
     SDL_free(graphicsPipeline);
 }
 
-static void D3D12_INTERNAL_DestroyComputeRootSignature(
-    D3D12ComputeRootSignature *rootSignature)
+static void D3D12_INTERNAL_DestroyImplicitComputeRootSignature(
+    D3D12ImplicitComputeRootSignature *rootSignature)
 {
     if (!rootSignature) {
         return;
@@ -1540,7 +1561,13 @@ static void D3D12_INTERNAL_DestroyComputePipeline(
     if (computePipeline->pipelineState) {
         ID3D12PipelineState_Release(computePipeline->pipelineState);
     }
-    D3D12_INTERNAL_DestroyComputeRootSignature(computePipeline->rootSignature);
+
+    if (computePipeline->isImplicit) {
+        D3D12_INTERNAL_DestroyImplicitComputeRootSignature(computePipeline->implicitSignature);
+    } else {
+        // TODO
+        D3D12_INTERNAL_DestroyImplicitComputeRootSignature(computePipeline->explicitSignature);
+    }
     SDL_free(computePipeline);
 }
 
@@ -2490,9 +2517,9 @@ static void D3D12_INTERNAL_ReturnGPUDescriptorHeapToPool(
  * A root descriptor uses 2 DWORDS.
  * This means our biggest root signature uses 24 DWORDs total, well under the limit.
  *
- * The root parameter indices are created dynamically and stored in the D3D12GraphicsRootSignature struct.
+ * The root parameter indices are created dynamically and stored in the D3D12ImplicitGraphicsRootSignature struct.
  */
-static D3D12GraphicsRootSignature *D3D12_INTERNAL_CreateGraphicsRootSignature(
+static D3D12ImplicitGraphicsRootSignature *D3D12_INTERNAL_CreateImplicitGraphicsRootSignature(
     D3D12Renderer *renderer,
     D3D12Shader *vertexShader,
     D3D12Shader *fragmentShader)
@@ -2503,8 +2530,8 @@ static D3D12GraphicsRootSignature *D3D12_INTERNAL_CreateGraphicsRootSignature(
     Uint32 rangeCount = 0;
     D3D12_DESCRIPTOR_RANGE descriptorRange;
     D3D12_ROOT_PARAMETER rootParameter;
-    D3D12GraphicsRootSignature *d3d12GraphicsRootSignature =
-        (D3D12GraphicsRootSignature *)SDL_calloc(1, sizeof(D3D12GraphicsRootSignature));
+    D3D12ImplicitGraphicsRootSignature *d3d12GraphicsRootSignature =
+        (D3D12ImplicitGraphicsRootSignature *)SDL_calloc(1, sizeof(D3D12ImplicitGraphicsRootSignature));
     if (!d3d12GraphicsRootSignature) {
         return NULL;
     }
@@ -2718,7 +2745,7 @@ static D3D12GraphicsRootSignature *D3D12_INTERNAL_CreateGraphicsRootSignature(
             SET_ERROR("Failed to serialize RootSignature: %s", (const char *)ID3D10Blob_GetBufferPointer(errorBlob));
             ID3D10Blob_Release(errorBlob);
         }
-        D3D12_INTERNAL_DestroyGraphicsRootSignature(d3d12GraphicsRootSignature);
+        D3D12_INTERNAL_DestroyImplicitGraphicsRootSignature(d3d12GraphicsRootSignature);
         return NULL;
     }
 
@@ -2738,7 +2765,7 @@ static D3D12GraphicsRootSignature *D3D12_INTERNAL_CreateGraphicsRootSignature(
             SET_ERROR("Failed to create RootSignature: %s", (const char *)ID3D10Blob_GetBufferPointer(errorBlob));
             ID3D10Blob_Release(errorBlob);
         }
-        D3D12_INTERNAL_DestroyGraphicsRootSignature(d3d12GraphicsRootSignature);
+        D3D12_INTERNAL_DestroyImplicitGraphicsRootSignature(d3d12GraphicsRootSignature);
         return NULL;
     }
 
@@ -2784,7 +2811,7 @@ static bool D3D12_INTERNAL_CreateShaderBytecode(
     return true;
 }
 
-static D3D12ComputeRootSignature *D3D12_INTERNAL_CreateComputeRootSignature(
+static D3D12ImplicitComputeRootSignature *D3D12_INTERNAL_CreateImplicitComputeRootSignature(
     D3D12Renderer *renderer,
     const SDL_GPUComputePipelineCreateInfo *createInfo)
 {
@@ -2794,8 +2821,8 @@ static D3D12ComputeRootSignature *D3D12_INTERNAL_CreateComputeRootSignature(
     Uint32 rangeCount = 0;
     D3D12_DESCRIPTOR_RANGE descriptorRange;
     D3D12_ROOT_PARAMETER rootParameter;
-    D3D12ComputeRootSignature *d3d12ComputeRootSignature =
-        (D3D12ComputeRootSignature *)SDL_calloc(1, sizeof(D3D12ComputeRootSignature));
+    D3D12ImplicitComputeRootSignature *d3d12ComputeRootSignature =
+        (D3D12ImplicitComputeRootSignature *)SDL_calloc(1, sizeof(D3D12ImplicitComputeRootSignature));
     if (!d3d12ComputeRootSignature) {
         return NULL;
     }
@@ -2951,7 +2978,7 @@ static D3D12ComputeRootSignature *D3D12_INTERNAL_CreateComputeRootSignature(
             SET_ERROR("Failed to serialize RootSignature: %s", (const char *)ID3D10Blob_GetBufferPointer(errorBlob));
             ID3D10Blob_Release(errorBlob);
         }
-        D3D12_INTERNAL_DestroyComputeRootSignature(d3d12ComputeRootSignature);
+        D3D12_INTERNAL_DestroyImplicitComputeRootSignature(d3d12ComputeRootSignature);
         return NULL;
     }
 
@@ -2970,7 +2997,7 @@ static D3D12ComputeRootSignature *D3D12_INTERNAL_CreateComputeRootSignature(
             SET_ERROR("Failed to create RootSignature: %s", (const char *)ID3D10Blob_GetBufferPointer(errorBlob));
             ID3D10Blob_Release(errorBlob);
         }
-        D3D12_INTERNAL_DestroyComputeRootSignature(d3d12ComputeRootSignature);
+        D3D12_INTERNAL_DestroyImplicitComputeRootSignature(d3d12ComputeRootSignature);
         return NULL;
     }
 
@@ -2995,18 +3022,45 @@ static SDL_GPUComputePipeline *D3D12_CreateComputePipeline(
         return NULL;
     }
 
-    D3D12ComputeRootSignature *rootSignature = D3D12_INTERNAL_CreateComputeRootSignature(
-        renderer,
-        createinfo);
+    const SDL_GPUPipelineLayout *pipelineLayout;
 
-    if (rootSignature == NULL) {
-        SET_STRING_ERROR_AND_RETURN("Could not create root signature!", NULL);
+    if (SDL_HasProperty(createinfo->props, SDL_PROP_GPU_COMPUTEPIPELINE_CREATE_LAYOUT_POINTER)) {
+        pipelineLayout = (const SDL_GPUPipelineLayout *)SDL_GetPointerProperty(createinfo->props, SDL_PROP_GPU_COMPUTEPIPELINE_CREATE_LAYOUT_POINTER, NULL);
+    } else {
+        pipelineLayout = NULL;
+    }
+
+    union {
+        D3D12ImplicitComputeRootSignature *implicit;
+        D3D12ImplicitComputeRootSignature *explicit;
+    } rootSignature;
+
+    if (!pipelineLayout) {
+        rootSignature.implicit = D3D12_INTERNAL_CreateImplicitComputeRootSignature(
+            renderer,
+            createinfo);
+
+        if (rootSignature.implicit == NULL) {
+            SET_STRING_ERROR_AND_RETURN("Could not create implicit root signature!", NULL);
+        }
+    } else {
+        rootSignature.explicit = D3D12_INTERNAL_CreateImplicitComputeRootSignature(
+            renderer,
+            createinfo);
+
+        if (rootSignature.explicit == NULL) {
+            SET_STRING_ERROR_AND_RETURN("Could not create explicit root signature!", NULL);
+        }
     }
 
     D3D12_COMPUTE_PIPELINE_STATE_DESC pipelineDesc;
     pipelineDesc.CS.pShaderBytecode = createinfo->code;
     pipelineDesc.CS.BytecodeLength = createinfo->code_size;
-    pipelineDesc.pRootSignature = rootSignature->handle;
+    if (pipelineLayout) {
+        pipelineDesc.pRootSignature = rootSignature.explicit->handle;
+    } else {
+        pipelineDesc.pRootSignature = rootSignature.implicit->handle;
+    }
     pipelineDesc.CachedPSO.CachedBlobSizeInBytes = 0;
     pipelineDesc.CachedPSO.pCachedBlob = NULL;
     pipelineDesc.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
@@ -3032,7 +3086,11 @@ static SDL_GPUComputePipeline *D3D12_CreateComputePipeline(
     }
 
     computePipeline->pipelineState = pipelineState;
-    computePipeline->rootSignature = rootSignature;
+    if (pipelineLayout) {
+        computePipeline->explicitSignature = rootSignature.explicit;
+    } else {
+        computePipeline->implicitSignature = rootSignature.implicit;
+    }
     computePipeline->header.numSamplers = createinfo->num_samplers;
     computePipeline->header.numReadonlyStorageTextures = createinfo->num_readonly_storage_textures;
     computePipeline->header.numReadonlyStorageBuffers = createinfo->num_readonly_storage_buffers;
@@ -3238,18 +3296,63 @@ static SDL_GPUGraphicsPipeline *D3D12_CreateGraphicsPipeline(
 
     psoDesc.NodeMask = 0;
 
-    D3D12GraphicsRootSignature *rootSignature = D3D12_INTERNAL_CreateGraphicsRootSignature(
-        renderer,
-        vertShader,
-        fragShader);
+    const SDL_GPUPipelineLayout *pipelineLayout;
 
-    if (rootSignature == NULL) {
-        D3D12_INTERNAL_DestroyGraphicsPipeline(pipeline);
-        return NULL;
+    if (SDL_HasProperty(createinfo->props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_LAYOUT_POINTER)) {
+        pipelineLayout = (const SDL_GPUPipelineLayout *)SDL_GetPointerProperty(createinfo->props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_LAYOUT_POINTER, NULL);
+    } else {
+        pipelineLayout = NULL;
     }
-    pipeline->rootSignature = rootSignature;
 
-    psoDesc.pRootSignature = rootSignature->handle;
+    if (!pipelineLayout) {
+        D3D12ImplicitGraphicsRootSignature *rootSignature = D3D12_INTERNAL_CreateImplicitGraphicsRootSignature(
+            renderer,
+            vertShader,
+            fragShader);
+
+        if (rootSignature == NULL) {
+            D3D12_INTERNAL_DestroyGraphicsPipeline(pipeline);
+            return NULL;
+        }
+
+        pipeline->implicitSignature = rootSignature;
+        psoDesc.pRootSignature = rootSignature->handle;
+
+        pipeline->header.num_vertex_samplers = vertShader->num_samplers;
+        pipeline->header.num_vertex_storage_textures = vertShader->numStorageTextures;
+        pipeline->header.num_vertex_storage_buffers = vertShader->numStorageBuffers;
+        pipeline->header.num_vertex_uniform_buffers = vertShader->numUniformBuffers;
+
+        pipeline->header.num_fragment_samplers = fragShader->num_samplers;
+        pipeline->header.num_fragment_storage_textures = fragShader->numStorageTextures;
+        pipeline->header.num_fragment_storage_buffers = fragShader->numStorageBuffers;
+        pipeline->header.num_fragment_uniform_buffers = fragShader->numUniformBuffers;
+    } else {
+        // TODO: create explicit root signature
+        D3D12ImplicitGraphicsRootSignature *rootSignature = D3D12_INTERNAL_CreateImplicitGraphicsRootSignature(
+            renderer,
+            vertShader,
+            fragShader);
+
+        if (rootSignature == NULL) {
+            D3D12_INTERNAL_DestroyGraphicsPipeline(pipeline);
+            return NULL;
+        }
+
+        pipeline->explicitSignature = rootSignature;
+        psoDesc.pRootSignature = rootSignature->handle;
+
+        pipeline->header.num_vertex_samplers = 0;
+        pipeline->header.num_vertex_storage_textures = 0;
+        pipeline->header.num_vertex_storage_buffers = 0;
+        pipeline->header.num_vertex_uniform_buffers = 0;
+
+        pipeline->header.num_fragment_samplers = 0;
+        pipeline->header.num_fragment_storage_textures = 0;
+        pipeline->header.num_fragment_storage_buffers = 0;
+        pipeline->header.num_fragment_uniform_buffers = 0;
+    }
+
     ID3D12PipelineState *pipelineState;
 
     HRESULT res = ID3D12Device_CreateGraphicsPipelineState(
@@ -3271,16 +3374,6 @@ static SDL_GPUGraphicsPipeline *D3D12_CreateGraphicsPipeline(
     }
 
     pipeline->primitiveType = createinfo->primitive_type;
-
-    pipeline->header.num_vertex_samplers = vertShader->num_samplers;
-    pipeline->header.num_vertex_storage_textures = vertShader->numStorageTextures;
-    pipeline->header.num_vertex_storage_buffers = vertShader->numStorageBuffers;
-    pipeline->header.num_vertex_uniform_buffers = vertShader->numUniformBuffers;
-
-    pipeline->header.num_fragment_samplers = fragShader->num_samplers;
-    pipeline->header.num_fragment_storage_textures = fragShader->numStorageTextures;
-    pipeline->header.num_fragment_storage_buffers = fragShader->numStorageBuffers;
-    pipeline->header.num_fragment_uniform_buffers = fragShader->numUniformBuffers;
 
     SDL_SetAtomicInt(&pipeline->referenceCount, 0);
 
@@ -4709,33 +4802,39 @@ static void D3D12_BindGraphicsPipeline(
 
     // Set the pipeline state
     ID3D12GraphicsCommandList_SetPipelineState(d3d12CommandBuffer->graphicsCommandList, pipeline->pipelineState);
-    ID3D12GraphicsCommandList_SetGraphicsRootSignature(d3d12CommandBuffer->graphicsCommandList, pipeline->rootSignature->handle);
+    if (pipeline->isImplicit) {
+        ID3D12GraphicsCommandList_SetGraphicsRootSignature(d3d12CommandBuffer->graphicsCommandList, pipeline->implicitSignature->handle);
+    } else {
+        ID3D12GraphicsCommandList_SetGraphicsRootSignature(d3d12CommandBuffer->graphicsCommandList, pipeline->explicitSignature->handle);
+    }
     ID3D12GraphicsCommandList_IASetPrimitiveTopology(d3d12CommandBuffer->graphicsCommandList, SDLToD3D12_PrimitiveType[pipeline->primitiveType]);
 
-    // Mark that bindings are needed
-    d3d12CommandBuffer->needVertexSamplerBind = true;
-    d3d12CommandBuffer->needVertexStorageTextureBind = true;
-    d3d12CommandBuffer->needVertexStorageBufferBind = true;
-    d3d12CommandBuffer->needFragmentSamplerBind = true;
-    d3d12CommandBuffer->needFragmentStorageTextureBind = true;
-    d3d12CommandBuffer->needFragmentStorageBufferBind = true;
+    if (pipeline->isImplicit) {
+        // Mark that bindings are needed for implicit descriptors
+        d3d12CommandBuffer->needVertexSamplerBind = true;
+        d3d12CommandBuffer->needVertexStorageTextureBind = true;
+        d3d12CommandBuffer->needVertexStorageBufferBind = true;
+        d3d12CommandBuffer->needFragmentSamplerBind = true;
+        d3d12CommandBuffer->needFragmentStorageTextureBind = true;
+        d3d12CommandBuffer->needFragmentStorageBufferBind = true;
 
-    for (i = 0; i < MAX_UNIFORM_BUFFERS_PER_STAGE; i += 1) {
-        d3d12CommandBuffer->needVertexUniformBufferBind[i] = true;
-        d3d12CommandBuffer->needFragmentUniformBufferBind[i] = true;
-    }
-
-    for (i = 0; i < pipeline->header.num_vertex_uniform_buffers; i += 1) {
-        if (d3d12CommandBuffer->vertexUniformBuffers[i] == NULL) {
-            d3d12CommandBuffer->vertexUniformBuffers[i] = D3D12_INTERNAL_AcquireUniformBufferFromPool(
-                d3d12CommandBuffer);
+        for (i = 0; i < MAX_UNIFORM_BUFFERS_PER_STAGE; i += 1) {
+            d3d12CommandBuffer->needVertexUniformBufferBind[i] = true;
+            d3d12CommandBuffer->needFragmentUniformBufferBind[i] = true;
         }
-    }
 
-    for (i = 0; i < pipeline->header.num_fragment_uniform_buffers; i += 1) {
-        if (d3d12CommandBuffer->fragmentUniformBuffers[i] == NULL) {
-            d3d12CommandBuffer->fragmentUniformBuffers[i] = D3D12_INTERNAL_AcquireUniformBufferFromPool(
-                d3d12CommandBuffer);
+        for (i = 0; i < pipeline->header.num_vertex_uniform_buffers; i += 1) {
+            if (d3d12CommandBuffer->vertexUniformBuffers[i] == NULL) {
+                d3d12CommandBuffer->vertexUniformBuffers[i] = D3D12_INTERNAL_AcquireUniformBufferFromPool(
+                    d3d12CommandBuffer);
+            }
+        }
+
+        for (i = 0; i < pipeline->header.num_fragment_uniform_buffers; i += 1) {
+            if (d3d12CommandBuffer->fragmentUniformBuffers[i] == NULL) {
+                d3d12CommandBuffer->fragmentUniformBuffers[i] = D3D12_INTERNAL_AcquireUniformBufferFromPool(
+                    d3d12CommandBuffer);
+            }
         }
     }
 
@@ -5031,14 +5130,6 @@ static void D3D12_INTERNAL_BindGraphicsResources(
     D3D12CommandBuffer *commandBuffer)
 {
     D3D12GraphicsPipeline *graphicsPipeline = commandBuffer->currentGraphicsPipeline;
-
-    /* Acquire GPU descriptor heaps if we haven't yet */
-    if (commandBuffer->gpuDescriptorHeaps[0] == NULL) {
-        D3D12_INTERNAL_SetGPUDescriptorHeaps(commandBuffer);
-    }
-
-    D3D12_CPU_DESCRIPTOR_HANDLE cpuHandles[MAX_TEXTURE_SAMPLERS_PER_STAGE];
-    D3D12_GPU_DESCRIPTOR_HANDLE gpuDescriptorHandle;
     D3D12_VERTEX_BUFFER_VIEW vertexBufferViews[MAX_VERTEX_BUFFERS];
 
     if (commandBuffer->needVertexBufferBind) {
@@ -5057,6 +5148,19 @@ static void D3D12_INTERNAL_BindGraphicsResources(
         commandBuffer->needVertexBufferBind = false;
     }
 
+    // All this stuff gets bound by the user with explicit pipelines
+    if (!graphicsPipeline->isImplicit) {
+        return;
+    }
+
+    /* Acquire GPU descriptor heaps if we haven't yet */
+    if (commandBuffer->gpuDescriptorHeaps[0] == NULL) {
+        D3D12_INTERNAL_SetGPUDescriptorHeaps(commandBuffer);
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE cpuHandles[MAX_TEXTURE_SAMPLERS_PER_STAGE];
+    D3D12_GPU_DESCRIPTOR_HANDLE gpuDescriptorHandle;
+
     if (commandBuffer->needVertexSamplerBind) {
         if (graphicsPipeline->header.num_vertex_samplers > 0) {
             for (Uint32 i = 0; i < graphicsPipeline->header.num_vertex_samplers; i += 1) {
@@ -5072,7 +5176,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
 
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                graphicsPipeline->rootSignature->vertexSamplerRootIndex,
+                graphicsPipeline->implicitSignature->vertexSamplerRootIndex,
                 gpuDescriptorHandle);
 
             for (Uint32 i = 0; i < graphicsPipeline->header.num_vertex_samplers; i += 1) {
@@ -5088,7 +5192,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
 
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                graphicsPipeline->rootSignature->vertexSamplerTextureRootIndex,
+                graphicsPipeline->implicitSignature->vertexSamplerTextureRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needVertexSamplerBind = false;
@@ -5109,7 +5213,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
 
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                graphicsPipeline->rootSignature->vertexStorageTextureRootIndex,
+                graphicsPipeline->implicitSignature->vertexStorageTextureRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needVertexStorageTextureBind = false;
@@ -5130,7 +5234,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
 
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                graphicsPipeline->rootSignature->vertexStorageBufferRootIndex,
+                graphicsPipeline->implicitSignature->vertexStorageBufferRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needVertexStorageBufferBind = false;
@@ -5141,7 +5245,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
             if (graphicsPipeline->header.num_vertex_uniform_buffers > i) {
                 ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(
                     commandBuffer->graphicsCommandList,
-                    graphicsPipeline->rootSignature->vertexUniformBufferRootIndex[i],
+                    graphicsPipeline->implicitSignature->vertexUniformBufferRootIndex[i],
                     commandBuffer->vertexUniformBuffers[i]->buffer->virtualAddress + commandBuffer->vertexUniformBuffers[i]->drawOffset);
             }
             commandBuffer->needVertexUniformBufferBind[i] = false;
@@ -5163,7 +5267,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
 
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                graphicsPipeline->rootSignature->fragmentSamplerRootIndex,
+                graphicsPipeline->implicitSignature->fragmentSamplerRootIndex,
                 gpuDescriptorHandle);
 
             for (Uint32 i = 0; i < graphicsPipeline->header.num_fragment_samplers; i += 1) {
@@ -5179,7 +5283,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
 
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                graphicsPipeline->rootSignature->fragmentSamplerTextureRootIndex,
+                graphicsPipeline->implicitSignature->fragmentSamplerTextureRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needFragmentSamplerBind = false;
@@ -5200,7 +5304,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
 
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                graphicsPipeline->rootSignature->fragmentStorageTextureRootIndex,
+                graphicsPipeline->implicitSignature->fragmentStorageTextureRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needFragmentStorageTextureBind = false;
@@ -5221,7 +5325,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
 
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                graphicsPipeline->rootSignature->fragmentStorageBufferRootIndex,
+                graphicsPipeline->implicitSignature->fragmentStorageBufferRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needFragmentStorageBufferBind = false;
@@ -5232,7 +5336,7 @@ static void D3D12_INTERNAL_BindGraphicsResources(
             if (graphicsPipeline->header.num_fragment_uniform_buffers > i) {
                 ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(
                     commandBuffer->graphicsCommandList,
-                    graphicsPipeline->rootSignature->fragmentUniformBufferRootIndex[i],
+                    graphicsPipeline->implicitSignature->fragmentUniformBufferRootIndex[i],
                     commandBuffer->fragmentUniformBuffers[i]->buffer->virtualAddress + commandBuffer->fragmentUniformBuffers[i]->drawOffset);
             }
             commandBuffer->needFragmentUniformBufferBind[i] = false;
@@ -5476,72 +5580,81 @@ static void D3D12_BindComputePipeline(
     }
 
     D3D12ComputePipeline *pipeline = (D3D12ComputePipeline *)computePipeline;
-    D3D12_CPU_DESCRIPTOR_HANDLE cpuHandles[MAX_TEXTURE_SAMPLERS_PER_STAGE];
-    D3D12_GPU_DESCRIPTOR_HANDLE gpuDescriptorHandle;
+
+    d3d12CommandBuffer->currentComputePipeline = pipeline;
 
     ID3D12GraphicsCommandList_SetPipelineState(
         d3d12CommandBuffer->graphicsCommandList,
         pipeline->pipelineState);
 
-    ID3D12GraphicsCommandList_SetComputeRootSignature(
-        d3d12CommandBuffer->graphicsCommandList,
-        pipeline->rootSignature->handle);
-
-    d3d12CommandBuffer->currentComputePipeline = pipeline;
-
-    d3d12CommandBuffer->needComputeSamplerBind = true;
-    d3d12CommandBuffer->needComputeReadOnlyStorageTextureBind = true;
-    d3d12CommandBuffer->needComputeReadOnlyStorageBufferBind = true;
-
-    for (Uint32 i = 0; i < MAX_UNIFORM_BUFFERS_PER_STAGE; i += 1) {
-        d3d12CommandBuffer->needComputeUniformBufferBind[i] = true;
+    if (pipeline->isImplicit) {
+        ID3D12GraphicsCommandList_SetComputeRootSignature(
+            d3d12CommandBuffer->graphicsCommandList,
+            pipeline->implicitSignature->handle);
+    } else {
+        ID3D12GraphicsCommandList_SetComputeRootSignature(
+            d3d12CommandBuffer->graphicsCommandList,
+            pipeline->explicitSignature->handle);
     }
 
-    for (Uint32 i = 0; i < pipeline->header.numUniformBuffers; i += 1) {
-        if (d3d12CommandBuffer->computeUniformBuffers[i] == NULL) {
-            d3d12CommandBuffer->computeUniformBuffers[i] = D3D12_INTERNAL_AcquireUniformBufferFromPool(
-                d3d12CommandBuffer);
+    if (pipeline->isImplicit) {
+        D3D12_CPU_DESCRIPTOR_HANDLE cpuHandles[MAX_TEXTURE_SAMPLERS_PER_STAGE];
+        D3D12_GPU_DESCRIPTOR_HANDLE gpuDescriptorHandle;
+
+        d3d12CommandBuffer->needComputeSamplerBind = true;
+        d3d12CommandBuffer->needComputeReadOnlyStorageTextureBind = true;
+        d3d12CommandBuffer->needComputeReadOnlyStorageBufferBind = true;
+
+        for (Uint32 i = 0; i < MAX_UNIFORM_BUFFERS_PER_STAGE; i += 1) {
+            d3d12CommandBuffer->needComputeUniformBufferBind[i] = true;
+        }
+
+        for (Uint32 i = 0; i < pipeline->header.numUniformBuffers; i += 1) {
+            if (d3d12CommandBuffer->computeUniformBuffers[i] == NULL) {
+                d3d12CommandBuffer->computeUniformBuffers[i] = D3D12_INTERNAL_AcquireUniformBufferFromPool(
+                    d3d12CommandBuffer);
+            }
+        }
+
+        // Bind write-only resources after setting root signature
+        if (pipeline->header.numReadWriteStorageTextures > 0) {
+            for (Uint32 i = 0; i < pipeline->header.numReadWriteStorageTextures; i += 1) {
+                cpuHandles[i] = d3d12CommandBuffer->computeReadWriteStorageTextureDescriptorHandles[i];
+            }
+
+            D3D12_INTERNAL_WriteGPUDescriptors(
+                d3d12CommandBuffer,
+                D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                cpuHandles,
+                d3d12CommandBuffer->computeReadWriteStorageTextureSubresourceCount,
+                &gpuDescriptorHandle);
+
+            ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(
+                d3d12CommandBuffer->graphicsCommandList,
+                d3d12CommandBuffer->currentComputePipeline->implicitSignature->readWriteStorageTextureRootIndex,
+                gpuDescriptorHandle);
+        }
+
+        if (pipeline->header.numReadWriteStorageBuffers > 0) {
+            for (Uint32 i = 0; i < pipeline->header.numReadWriteStorageBuffers; i += 1) {
+                cpuHandles[i] = d3d12CommandBuffer->computeReadWriteStorageBufferDescriptorHandles[i];
+            }
+
+            D3D12_INTERNAL_WriteGPUDescriptors(
+                d3d12CommandBuffer,
+                D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                cpuHandles,
+                d3d12CommandBuffer->computeReadWriteStorageBufferCount,
+                &gpuDescriptorHandle);
+
+            ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(
+                d3d12CommandBuffer->graphicsCommandList,
+                d3d12CommandBuffer->currentComputePipeline->implicitSignature->readWriteStorageBufferRootIndex,
+                gpuDescriptorHandle);
         }
     }
 
     D3D12_INTERNAL_TrackComputePipeline(d3d12CommandBuffer, pipeline);
-
-    // Bind write-only resources after setting root signature
-    if (pipeline->header.numReadWriteStorageTextures > 0) {
-        for (Uint32 i = 0; i < pipeline->header.numReadWriteStorageTextures; i += 1) {
-            cpuHandles[i] = d3d12CommandBuffer->computeReadWriteStorageTextureDescriptorHandles[i];
-        }
-
-        D3D12_INTERNAL_WriteGPUDescriptors(
-            d3d12CommandBuffer,
-            D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-            cpuHandles,
-            d3d12CommandBuffer->computeReadWriteStorageTextureSubresourceCount,
-            &gpuDescriptorHandle);
-
-        ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(
-            d3d12CommandBuffer->graphicsCommandList,
-            d3d12CommandBuffer->currentComputePipeline->rootSignature->readWriteStorageTextureRootIndex,
-            gpuDescriptorHandle);
-    }
-
-    if (pipeline->header.numReadWriteStorageBuffers > 0) {
-        for (Uint32 i = 0; i < pipeline->header.numReadWriteStorageBuffers; i += 1) {
-            cpuHandles[i] = d3d12CommandBuffer->computeReadWriteStorageBufferDescriptorHandles[i];
-        }
-
-        D3D12_INTERNAL_WriteGPUDescriptors(
-            d3d12CommandBuffer,
-            D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-            cpuHandles,
-            d3d12CommandBuffer->computeReadWriteStorageBufferCount,
-            &gpuDescriptorHandle);
-
-        ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(
-            d3d12CommandBuffer->graphicsCommandList,
-            d3d12CommandBuffer->currentComputePipeline->rootSignature->readWriteStorageBufferRootIndex,
-            gpuDescriptorHandle);
-    }
 }
 
 static void D3D12_BindComputeSamplers(
@@ -5672,6 +5785,11 @@ static void D3D12_INTERNAL_BindComputeResources(
 {
     D3D12ComputePipeline *computePipeline = commandBuffer->currentComputePipeline;
 
+    // All this stuff gets bound by the user with explicit pipelines
+    if (!computePipeline->isImplicit) {
+        return;
+    }
+
     /* Acquire GPU descriptor heaps if we haven't yet */
     if (commandBuffer->gpuDescriptorHeaps[0] == NULL) {
         D3D12_INTERNAL_SetGPUDescriptorHeaps(commandBuffer);
@@ -5695,7 +5813,7 @@ static void D3D12_INTERNAL_BindComputeResources(
 
             ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                computePipeline->rootSignature->samplerRootIndex,
+                computePipeline->implicitSignature->samplerRootIndex,
                 gpuDescriptorHandle);
 
             for (Uint32 i = 0; i < computePipeline->header.numSamplers; i += 1) {
@@ -5711,7 +5829,7 @@ static void D3D12_INTERNAL_BindComputeResources(
 
             ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                computePipeline->rootSignature->samplerTextureRootIndex,
+                computePipeline->implicitSignature->samplerTextureRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needComputeSamplerBind = false;
@@ -5732,7 +5850,7 @@ static void D3D12_INTERNAL_BindComputeResources(
 
             ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                computePipeline->rootSignature->readOnlyStorageTextureRootIndex,
+                computePipeline->implicitSignature->readOnlyStorageTextureRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needComputeReadOnlyStorageTextureBind = false;
@@ -5753,7 +5871,7 @@ static void D3D12_INTERNAL_BindComputeResources(
 
             ID3D12GraphicsCommandList_SetComputeRootDescriptorTable(
                 commandBuffer->graphicsCommandList,
-                computePipeline->rootSignature->readOnlyStorageBufferRootIndex,
+                computePipeline->implicitSignature->readOnlyStorageBufferRootIndex,
                 gpuDescriptorHandle);
         }
         commandBuffer->needComputeReadOnlyStorageBufferBind = false;
@@ -5764,7 +5882,7 @@ static void D3D12_INTERNAL_BindComputeResources(
             if (computePipeline->header.numUniformBuffers > i) {
                 ID3D12GraphicsCommandList_SetComputeRootConstantBufferView(
                     commandBuffer->graphicsCommandList,
-                    computePipeline->rootSignature->uniformBufferRootIndex[i],
+                    computePipeline->implicitSignature->uniformBufferRootIndex[i],
                     commandBuffer->computeUniformBuffers[i]->buffer->virtualAddress + commandBuffer->computeUniformBuffers[i]->drawOffset);
             }
         }
