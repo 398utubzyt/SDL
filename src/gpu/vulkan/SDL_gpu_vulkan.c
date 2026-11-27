@@ -7158,8 +7158,15 @@ static SDL_GPUGraphicsPipeline *VULKAN_CreateGraphicsPipeline(
     // Pipeline Layout
 
     VkPipelineLayout vulkanLayout;
+    const SDL_GPUPipelineLayout *pipelineLayout;
 
-    if (createinfo->layout_state.num_layouts == 0) {
+    if (SDL_HasProperty(createinfo->props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_LAYOUT_POINTER)) {
+        pipelineLayout = (const SDL_GPUPipelineLayout *)SDL_GetPointerProperty(createinfo->props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_LAYOUT_POINTER, NULL);
+    } else {
+        pipelineLayout = NULL;
+    }
+
+    if (!pipelineLayout) {
         graphicsPipeline->implicitLayout =
             VULKAN_INTERNAL_FetchImplicitGraphicsPipelineResourceLayout(
                 renderer,
@@ -7188,8 +7195,8 @@ static SDL_GPUGraphicsPipeline *VULKAN_CreateGraphicsPipeline(
     } else {
         graphicsPipeline->explicitLayout = VULKAN_INTERNAL_FetchExplicitPipelineResourceLayout(
             renderer,
-            createinfo->layout_state.num_layouts,
-            createinfo->layout_state.layouts);
+            pipelineLayout->num_sets,
+            pipelineLayout->set_layouts);
 
         if (graphicsPipeline->explicitLayout == NULL) {
             SDL_stack_free(vertexInputBindingDescriptions);
@@ -7341,8 +7348,15 @@ static SDL_GPUComputePipeline *VULKAN_CreateComputePipeline(
     pipelineShaderStageCreateInfo.pSpecializationInfo = NULL;
 
     VkPipelineLayout vulkanLayout;
-    
-    if (createinfo->layout_state.num_layouts == 0) {
+    const SDL_GPUPipelineLayout *pipelineLayout;
+
+    if (SDL_HasProperty(createinfo->props, SDL_PROP_GPU_COMPUTEPIPELINE_CREATE_LAYOUT_POINTER)) {
+        pipelineLayout = (const SDL_GPUPipelineLayout *)SDL_GetPointerProperty(createinfo->props, SDL_PROP_GPU_COMPUTEPIPELINE_CREATE_LAYOUT_POINTER, NULL);
+    } else {
+        pipelineLayout = NULL;
+    }
+
+    if (!pipelineLayout) {
         vulkanComputePipeline->implicitLayout = VULKAN_INTERNAL_FetchImplicitComputePipelineResourceLayout(
             renderer,
             createinfo);
@@ -7368,8 +7382,8 @@ static SDL_GPUComputePipeline *VULKAN_CreateComputePipeline(
     } else {
         vulkanComputePipeline->explicitLayout = VULKAN_INTERNAL_FetchExplicitPipelineResourceLayout(
             renderer,
-            createinfo->layout_state.num_layouts,
-            createinfo->layout_state.layouts);
+            pipelineLayout->num_sets,
+            pipelineLayout->set_layouts);
 
         if (vulkanComputePipeline->explicitLayout == NULL) {
             renderer->vkDestroyShaderModule(

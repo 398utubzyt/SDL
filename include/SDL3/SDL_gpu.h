@@ -2006,11 +2006,11 @@ typedef struct SDL_GPUGraphicsPipelineTargetInfo
     Uint8 padding3;
 } SDL_GPUGraphicsPipelineTargetInfo;
 
-typedef struct SDL_GPUPipelineLayoutState
+typedef struct SDL_GPUPipelineLayout
 {
-    SDL_GPUDescriptorSetLayout *const *layouts;
-    Uint32 num_layouts;
-} SDL_GPUPipelineLayoutState;
+    SDL_GPUDescriptorSetLayout *const *set_layouts;
+    Uint32 num_sets;
+} SDL_GPUPipelineLayout;
 
 /**
  * A structure specifying the parameters of a graphics pipeline state.
@@ -2036,7 +2036,6 @@ typedef struct SDL_GPUGraphicsPipelineCreateInfo
     SDL_GPUMultisampleState multisample_state;      /**< The multisample state of the graphics pipeline. */
     SDL_GPUDepthStencilState depth_stencil_state;   /**< The depth-stencil state of the graphics pipeline. */
     SDL_GPUGraphicsPipelineTargetInfo target_info;  /**< Formats and blend modes for the render targets of the graphics pipeline. */
-    SDL_GPUPipelineLayoutState layout_state;
 
     SDL_PropertiesID props;                         /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUGraphicsPipelineCreateInfo;
@@ -2064,7 +2063,6 @@ typedef struct SDL_GPUComputePipelineCreateInfo
     Uint32 threadcount_x;                   /**< The number of threads in the X dimension. This should match the value in the shader. */
     Uint32 threadcount_y;                   /**< The number of threads in the Y dimension. This should match the value in the shader. */
     Uint32 threadcount_z;                   /**< The number of threads in the Z dimension. This should match the value in the shader. */
-    SDL_GPUPipelineLayoutState layout_state;
 
     SDL_PropertiesID props;                 /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUComputePipelineCreateInfo;
@@ -2897,6 +2895,9 @@ extern SDL_DECLSPEC SDL_PropertiesID SDLCALL SDL_GetGPUDeviceProperties(SDL_GPUD
  *
  * - `SDL_PROP_GPU_COMPUTEPIPELINE_CREATE_NAME_STRING`: a name that can be
  *   displayed in debugging tools.
+ * - `SDL_PROP_GPU_COMPUTEPIPELINE_CREATE_FORMAT_POINTER`: a pointer to a
+ *   SDL_GPUPipelineLayout structure which specifies the resource layout of
+ *   graphics pipeline on creation.
  *
  * \param device a GPU Context.
  * \param createinfo a struct describing the state of the compute pipeline to
@@ -2914,6 +2915,7 @@ extern SDL_DECLSPEC SDL_GPUComputePipeline * SDLCALL SDL_CreateGPUComputePipelin
     const SDL_GPUComputePipelineCreateInfo *createinfo);
 
 #define SDL_PROP_GPU_COMPUTEPIPELINE_CREATE_NAME_STRING "SDL.gpu.computepipeline.create.name"
+#define SDL_PROP_GPU_COMPUTEPIPELINE_CREATE_LAYOUT_POINTER "SDL.gpu.computepipeline.create.layout"
 
 /**
  * Creates a pipeline object to be used in a graphics workflow.
@@ -2923,6 +2925,9 @@ extern SDL_DECLSPEC SDL_GPUComputePipeline * SDLCALL SDL_CreateGPUComputePipelin
  *
  * - `SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_NAME_STRING`: a name that can be
  *   displayed in debugging tools.
+ * - `SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FORMAT_POINTER`: a pointer to a
+ *   SDL_GPUPipelineLayout structure which specifies the resource layout of
+ *   graphics pipeline on creation.
  *
  * \param device a GPU Context.
  * \param createinfo a struct describing the state of the graphics pipeline to
@@ -2941,6 +2946,7 @@ extern SDL_DECLSPEC SDL_GPUGraphicsPipeline * SDLCALL SDL_CreateGPUGraphicsPipel
     const SDL_GPUGraphicsPipelineCreateInfo *createinfo);
 
 #define SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_NAME_STRING "SDL.gpu.graphicspipeline.create.name"
+#define SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_LAYOUT_POINTER "SDL.gpu.graphicspipeline.create.layout"
 
 /**
  * Creates a sampler object to be used when binding textures in a graphics
