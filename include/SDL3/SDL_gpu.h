@@ -498,6 +498,9 @@ typedef struct SDL_GPUSampler SDL_GPUSampler;
  */
 typedef struct SDL_GPUShader SDL_GPUShader;
 
+typedef struct SDL_GPUDescriptorSetLayout SDL_GPUDescriptorSetLayout;
+typedef struct SDL_GPUDescriptorSet SDL_GPUDescriptorSet;
+
 /**
  * An opaque handle representing a compute pipeline.
  *
@@ -1018,6 +1021,33 @@ typedef enum SDL_GPUTransferBufferUsage
     SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD
 } SDL_GPUTransferBufferUsage;
 
+typedef enum SDL_GPUDescriptorRangeType
+{
+    SDL_GPU_DESCRIPTORRANGETYPE_INVALID,
+    SDL_GPU_DESCRIPTORRANGETYPE_IMAGE_SAMPLER,  /**< A range of combined image and sampler resources. */
+    SDL_GPU_DESCRIPTORRANGETYPE_SAMPLER,        /**< A range of sampler resources. */
+    SDL_GPU_DESCRIPTORRANGETYPE_SAMPLED_IMAGE,  /**< A range of sampled image resources. */
+    SDL_GPU_DESCRIPTORRANGETYPE_STORAGE_IMAGE,  /**< A range of storage image resources. */
+    SDL_GPU_DESCRIPTORRANGETYPE_UNIFORM_BUFFER, /**< A range of uniform buffer resources. */
+    SDL_GPU_DESCRIPTORRANGETYPE_STORAGE_BUFFER, /**< A range of storage buffer resources. */
+    SDL_GPU_DESCRIPTORRANGETYPE_RENDER_TARGET   /**< A range of render target resources. */
+} SDL_GPUDescriptorRangeType;
+
+typedef Uint32 SDL_GPUShaderVisibility;
+
+#define SDL_GPU_SHADERVISIBILITY_NONE     0         /**< No shader stages. */
+#define SDL_GPU_SHADERVISIBILITY_VERTEX   (1u << 0) /**< Vertex stage. */
+#define SDL_GPU_SHADERVISIBILITY_FRAGMENT (1u << 1) /**< Fragment stage. */
+#define SDL_GPU_SHADERVISIBILITY_COMPUTE  (1u << 2) /**< Compute stage. */
+
+typedef struct SDL_GPUDescriptorRangeDesc
+{
+    Uint32 binding;
+    Uint32 count;
+    SDL_GPUDescriptorRangeType type;
+    SDL_GPUShaderVisibility visibility;
+} SDL_GPUDescriptorRangeDesc;
+
 /**
  * Specifies which stage a shader program corresponds to.
  *
@@ -1385,6 +1415,13 @@ typedef enum SDL_GPUSwapchainComposition
     SDL_GPU_SWAPCHAINCOMPOSITION_HDR10_ST2084
 } SDL_GPUSwapchainComposition;
 
+typedef struct SDL_GPUDescriptorSetLocation
+{
+    SDL_GPUDescriptorSet *set;
+    Uint32 binding;
+    Uint32 array_element;
+} SDL_GPUDescriptorSetLocation;
+
 /* Structures */
 
 /**
@@ -1750,6 +1787,12 @@ typedef struct SDL_GPUColorTargetBlendState
     Uint8 padding2;
 } SDL_GPUColorTargetBlendState;
 
+typedef struct SDL_GPUDescriptorOffset
+{
+    Uint32 byte_offset;
+    Uint32 range_offset;
+    Uint32 element_index;
+} SDL_GPUDescriptorOffset;
 
 /**
  * A structure specifying code and metadata for creating a shader object.
@@ -1774,6 +1817,14 @@ typedef struct SDL_GPUShaderCreateInfo
 
     SDL_PropertiesID props;       /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUShaderCreateInfo;
+
+typedef struct SDL_GPUDescriptorSetLayoutCreateInfo
+{
+    const SDL_GPUDescriptorRangeDesc *ranges;
+    Uint32 num_ranges;
+
+    SDL_PropertiesID props; /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
+} SDL_GPUDescriptorSetLayoutCreateInfo;
 
 /**
  * A structure specifying the parameters of a texture.
@@ -1955,6 +2006,12 @@ typedef struct SDL_GPUGraphicsPipelineTargetInfo
     Uint8 padding3;
 } SDL_GPUGraphicsPipelineTargetInfo;
 
+typedef struct SDL_GPUPipelineLayoutState
+{
+    SDL_GPUDescriptorSetLayout *const *layouts;
+    Uint32 num_layouts;
+} SDL_GPUPipelineLayoutState;
+
 /**
  * A structure specifying the parameters of a graphics pipeline state.
  *
@@ -1979,6 +2036,7 @@ typedef struct SDL_GPUGraphicsPipelineCreateInfo
     SDL_GPUMultisampleState multisample_state;      /**< The multisample state of the graphics pipeline. */
     SDL_GPUDepthStencilState depth_stencil_state;   /**< The depth-stencil state of the graphics pipeline. */
     SDL_GPUGraphicsPipelineTargetInfo target_info;  /**< Formats and blend modes for the render targets of the graphics pipeline. */
+    SDL_GPUPipelineLayoutState layout_state;
 
     SDL_PropertiesID props;                         /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUGraphicsPipelineCreateInfo;
@@ -2006,6 +2064,7 @@ typedef struct SDL_GPUComputePipelineCreateInfo
     Uint32 threadcount_x;                   /**< The number of threads in the X dimension. This should match the value in the shader. */
     Uint32 threadcount_y;                   /**< The number of threads in the Y dimension. This should match the value in the shader. */
     Uint32 threadcount_z;                   /**< The number of threads in the Z dimension. This should match the value in the shader. */
+    SDL_GPUPipelineLayoutState layout_state;
 
     SDL_PropertiesID props;                 /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUComputePipelineCreateInfo;
@@ -3106,6 +3165,14 @@ extern SDL_DECLSPEC SDL_GPUShader * SDLCALL SDL_CreateGPUShader(
 
 #define SDL_PROP_GPU_SHADER_CREATE_NAME_STRING "SDL.gpu.shader.create.name"
 
+extern SDL_DECLSPEC SDL_GPUDescriptorSetLayout * SDLCALL SDL_CreateGPUDescriptorSetLayout(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLayoutCreateInfo *createinfo);
+
+extern SDL_DECLSPEC SDL_GPUDescriptorSet * SDLCALL SDL_CreateGPUDescriptorSet(
+    SDL_GPUDevice *device,
+    SDL_GPUDescriptorSetLayout *layout);
+
 /**
  * Creates a texture object to be used in graphics or compute workflows.
  *
@@ -3462,6 +3529,14 @@ extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUComputePipeline(
     SDL_GPUDevice *device,
     SDL_GPUComputePipeline *compute_pipeline);
 
+extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUDescriptorSetLayout(
+    SDL_GPUDevice *device,
+    SDL_GPUDescriptorSetLayout *layout);
+
+extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUDescriptorSet(
+    SDL_GPUDevice *device,
+    SDL_GPUDescriptorSet *set);
+
 /**
  * Frees the given shader as soon as it is safe to do so.
  *
@@ -3593,6 +3668,43 @@ extern SDL_DECLSPEC void SDLCALL SDL_PushGPUComputeUniformData(
     Uint32 slot_index,
     const void *data,
     Uint32 length);
+
+/* Descriptor Set */
+
+extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUSamplerToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUTextureSamplerBinding *binding);
+
+extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUTextureToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUTexture *texture);
+
+extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUBufferToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUBufferBinding *binding);
+
+extern SDL_DECLSPEC void SDLCALL SDL_CopyGPUDescriptorSetToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *src,
+    const SDL_GPUDescriptorSetLocation *dst,
+    Uint32 num_descriptors);
+
+extern SDL_DECLSPEC void SDLCALL SDL_CycleGPUDescriptorSet(
+    SDL_GPUDevice *device,
+    SDL_GPUDescriptorSet *set);
+
+extern SDL_DECLSPEC void SDLCALL SDL_BindGPUGraphicsDescriptorSets(
+    SDL_GPUCommandBuffer *command_buffer,
+    SDL_GPUDescriptorSet *const *sets,
+    Uint32 num_sets);
+
+extern SDL_DECLSPEC void SDLCALL SDL_BindGPUComputeDescriptorSets(
+    SDL_GPUCommandBuffer *command_buffer,
+    SDL_GPUDescriptorSet *const *sets,
+    Uint32 num_sets);
 
 /* Graphics State */
 

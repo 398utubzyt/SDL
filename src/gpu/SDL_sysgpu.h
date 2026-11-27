@@ -146,6 +146,7 @@ typedef struct BlitPipelineCacheEntry
 // Internal Helper Utilities
 
 #define SDL_GPU_TEXTUREFORMAT_MAX_ENUM_VALUE        (SDL_GPU_TEXTUREFORMAT_ASTC_12x12_FLOAT + 1)
+#define SDL_GPU_DESCRIPTORRANGETYPE_MAX_ENUM_VALUE  (SDL_GPU_DESCRIPTORRANGETYPE_RENDER_TARGET + 1)
 #define SDL_GPU_VERTEXELEMENTFORMAT_MAX_ENUM_VALUE  (SDL_GPU_VERTEXELEMENTFORMAT_R10G10B10A2_UNORM + 1)
 #define SDL_GPU_COMPAREOP_MAX_ENUM_VALUE            (SDL_GPU_COMPAREOP_ALWAYS + 1)
 #define SDL_GPU_STENCILOP_MAX_ENUM_VALUE            (SDL_GPU_STENCILOP_DECREMENT_AND_WRAP + 1)
@@ -696,6 +697,14 @@ struct SDL_GPUDevice
         SDL_GPURenderer *driverData,
         const SDL_GPUShaderCreateInfo *createinfo);
 
+    SDL_GPUDescriptorSetLayout *(*CreateDescriptorSetLayout)(
+        SDL_GPURenderer *driverData,
+        const SDL_GPUDescriptorSetLayoutCreateInfo *createinfo);
+
+    SDL_GPUDescriptorSet *(*CreateDescriptorSet)(
+        SDL_GPURenderer *driverData,
+        SDL_GPUDescriptorSetLayout *layout);
+
     SDL_GPUTexture *(*CreateTexture)(
         SDL_GPURenderer *driverData,
         const SDL_GPUTextureCreateInfo *createinfo);
@@ -771,6 +780,14 @@ struct SDL_GPUDevice
         SDL_GPURenderer *driverData,
         SDL_GPUTransferBuffer *transferBuffer);
 
+    void (*ReleaseDescriptorSetLayout)(
+        SDL_GPURenderer *driverData,
+        SDL_GPUDescriptorSetLayout *layout);
+
+    void (*ReleaseDescriptorSet)(
+        SDL_GPURenderer *driverData,
+        SDL_GPUDescriptorSet *set);
+
     void (*ReleaseShader)(
         SDL_GPURenderer *driverData,
         SDL_GPUShader *shader);
@@ -782,6 +799,43 @@ struct SDL_GPUDevice
     void (*ReleaseGraphicsPipeline)(
         SDL_GPURenderer *driverData,
         SDL_GPUGraphicsPipeline *graphicsPipeline);
+
+    // Descriptor Set Binding
+
+    void (*WriteSamplerToDescriptorSet)(
+        SDL_GPUDevice *driverData,
+        const SDL_GPUDescriptorSetLocation *dst,
+        SDL_GPUTextureSamplerBinding *binding);
+
+    void (*WriteTextureToDescriptorSet)(
+        SDL_GPUDevice *driverData,
+        const SDL_GPUDescriptorSetLocation *dst,
+        SDL_GPUTexture *texture);
+
+    void (*WriteBufferToDescriptorSet)(
+        SDL_GPUDevice *driverData,
+        const SDL_GPUDescriptorSetLocation *dst,
+        SDL_GPUBufferBinding *buffer);
+
+    void (*CopyDescriptorSetToDescriptorSet)(
+        SDL_GPUDevice *driverData,
+        const SDL_GPUDescriptorSetLocation *src,
+        const SDL_GPUDescriptorSetLocation *dst,
+        Uint32 numDescriptors);
+
+    void (*CycleDescriptorSet)(
+        SDL_GPUDevice *driverData,
+        SDL_GPUDescriptorSet *set);
+
+    void (*BindGraphicsDescriptorSets)(
+        SDL_GPUCommandBuffer *commandBuffer,
+        SDL_GPUDescriptorSet *const *sets,
+        Uint32 numSets);
+
+    void (*BindComputeDescriptorSets)(
+        SDL_GPUCommandBuffer *commandBuffer,
+        SDL_GPUDescriptorSet *const *sets,
+        Uint32 numSets);
 
     // Render Pass
 
@@ -1130,93 +1184,104 @@ struct SDL_GPUDevice
 
 #define ASSIGN_DRIVER_FUNC(func, name) \
     result->func = name##_##func;
-#define ASSIGN_DRIVER(name)                                 \
-    ASSIGN_DRIVER_FUNC(DestroyDevice, name)                 \
-    ASSIGN_DRIVER_FUNC(DestroyXRSwapchain, name)            \
-    ASSIGN_DRIVER_FUNC(GetDeviceProperties, name)      \
-    ASSIGN_DRIVER_FUNC(CreateComputePipeline, name)         \
-    ASSIGN_DRIVER_FUNC(CreateGraphicsPipeline, name)        \
-    ASSIGN_DRIVER_FUNC(CreateSampler, name)                 \
-    ASSIGN_DRIVER_FUNC(CreateShader, name)                  \
-    ASSIGN_DRIVER_FUNC(CreateTexture, name)                 \
-    ASSIGN_DRIVER_FUNC(CreateBuffer, name)                  \
-    ASSIGN_DRIVER_FUNC(CreateTransferBuffer, name)          \
-    ASSIGN_DRIVER_FUNC(CreateXRSession, name)               \
-    ASSIGN_DRIVER_FUNC(GetXRSwapchainFormats, name)         \
-    ASSIGN_DRIVER_FUNC(CreateXRSwapchain, name)             \
-    ASSIGN_DRIVER_FUNC(SetBufferName, name)                 \
-    ASSIGN_DRIVER_FUNC(SetTextureName, name)                \
-    ASSIGN_DRIVER_FUNC(InsertDebugLabel, name)              \
-    ASSIGN_DRIVER_FUNC(PushDebugGroup, name)                \
-    ASSIGN_DRIVER_FUNC(PopDebugGroup, name)                 \
-    ASSIGN_DRIVER_FUNC(ReleaseTexture, name)                \
-    ASSIGN_DRIVER_FUNC(ReleaseSampler, name)                \
-    ASSIGN_DRIVER_FUNC(ReleaseBuffer, name)                 \
-    ASSIGN_DRIVER_FUNC(ReleaseTransferBuffer, name)         \
-    ASSIGN_DRIVER_FUNC(ReleaseShader, name)                 \
-    ASSIGN_DRIVER_FUNC(ReleaseComputePipeline, name)        \
-    ASSIGN_DRIVER_FUNC(ReleaseGraphicsPipeline, name)       \
-    ASSIGN_DRIVER_FUNC(BeginRenderPass, name)               \
-    ASSIGN_DRIVER_FUNC(BindGraphicsPipeline, name)          \
-    ASSIGN_DRIVER_FUNC(SetViewport, name)                   \
-    ASSIGN_DRIVER_FUNC(SetScissor, name)                    \
-    ASSIGN_DRIVER_FUNC(SetBlendConstants, name)             \
-    ASSIGN_DRIVER_FUNC(SetStencilReference, name)           \
-    ASSIGN_DRIVER_FUNC(BindVertexBuffers, name)             \
-    ASSIGN_DRIVER_FUNC(BindIndexBuffer, name)               \
-    ASSIGN_DRIVER_FUNC(BindVertexSamplers, name)            \
-    ASSIGN_DRIVER_FUNC(BindVertexStorageTextures, name)     \
-    ASSIGN_DRIVER_FUNC(BindVertexStorageBuffers, name)      \
-    ASSIGN_DRIVER_FUNC(BindFragmentSamplers, name)          \
-    ASSIGN_DRIVER_FUNC(BindFragmentStorageTextures, name)   \
-    ASSIGN_DRIVER_FUNC(BindFragmentStorageBuffers, name)    \
-    ASSIGN_DRIVER_FUNC(PushVertexUniformData, name)         \
-    ASSIGN_DRIVER_FUNC(PushFragmentUniformData, name)       \
-    ASSIGN_DRIVER_FUNC(DrawIndexedPrimitives, name)         \
-    ASSIGN_DRIVER_FUNC(DrawPrimitives, name)                \
-    ASSIGN_DRIVER_FUNC(DrawPrimitivesIndirect, name)        \
-    ASSIGN_DRIVER_FUNC(DrawIndexedPrimitivesIndirect, name) \
-    ASSIGN_DRIVER_FUNC(EndRenderPass, name)                 \
-    ASSIGN_DRIVER_FUNC(BeginComputePass, name)              \
-    ASSIGN_DRIVER_FUNC(BindComputePipeline, name)           \
-    ASSIGN_DRIVER_FUNC(BindComputeSamplers, name)           \
-    ASSIGN_DRIVER_FUNC(BindComputeStorageTextures, name)    \
-    ASSIGN_DRIVER_FUNC(BindComputeStorageBuffers, name)     \
-    ASSIGN_DRIVER_FUNC(PushComputeUniformData, name)        \
-    ASSIGN_DRIVER_FUNC(DispatchCompute, name)               \
-    ASSIGN_DRIVER_FUNC(DispatchComputeIndirect, name)       \
-    ASSIGN_DRIVER_FUNC(EndComputePass, name)                \
-    ASSIGN_DRIVER_FUNC(MapTransferBuffer, name)             \
-    ASSIGN_DRIVER_FUNC(UnmapTransferBuffer, name)           \
-    ASSIGN_DRIVER_FUNC(BeginCopyPass, name)                 \
-    ASSIGN_DRIVER_FUNC(UploadToTexture, name)               \
-    ASSIGN_DRIVER_FUNC(UploadToBuffer, name)                \
-    ASSIGN_DRIVER_FUNC(DownloadFromTexture, name)           \
-    ASSIGN_DRIVER_FUNC(DownloadFromBuffer, name)            \
-    ASSIGN_DRIVER_FUNC(CopyTextureToTexture, name)          \
-    ASSIGN_DRIVER_FUNC(CopyBufferToBuffer, name)            \
-    ASSIGN_DRIVER_FUNC(GenerateMipmaps, name)               \
-    ASSIGN_DRIVER_FUNC(EndCopyPass, name)                   \
-    ASSIGN_DRIVER_FUNC(Blit, name)                          \
-    ASSIGN_DRIVER_FUNC(SupportsSwapchainComposition, name)  \
-    ASSIGN_DRIVER_FUNC(SupportsPresentMode, name)           \
-    ASSIGN_DRIVER_FUNC(ClaimWindow, name)                   \
-    ASSIGN_DRIVER_FUNC(ReleaseWindow, name)                 \
-    ASSIGN_DRIVER_FUNC(SetSwapchainParameters, name)        \
-    ASSIGN_DRIVER_FUNC(SetAllowedFramesInFlight, name)      \
-    ASSIGN_DRIVER_FUNC(GetSwapchainTextureFormat, name)     \
-    ASSIGN_DRIVER_FUNC(AcquireCommandBuffer, name)          \
-    ASSIGN_DRIVER_FUNC(AcquireSwapchainTexture, name)       \
-    ASSIGN_DRIVER_FUNC(WaitForSwapchain, name)              \
-    ASSIGN_DRIVER_FUNC(WaitAndAcquireSwapchainTexture, name)\
-    ASSIGN_DRIVER_FUNC(Submit, name)                        \
-    ASSIGN_DRIVER_FUNC(SubmitAndAcquireFence, name)         \
-    ASSIGN_DRIVER_FUNC(Cancel, name)                        \
-    ASSIGN_DRIVER_FUNC(Wait, name)                          \
-    ASSIGN_DRIVER_FUNC(WaitForFences, name)                 \
-    ASSIGN_DRIVER_FUNC(QueryFence, name)                    \
-    ASSIGN_DRIVER_FUNC(ReleaseFence, name)                  \
-    ASSIGN_DRIVER_FUNC(SupportsTextureFormat, name)         \
+#define ASSIGN_DRIVER(name)                                     \
+    ASSIGN_DRIVER_FUNC(DestroyDevice, name)                     \
+    ASSIGN_DRIVER_FUNC(DestroyXRSwapchain, name)                \
+    ASSIGN_DRIVER_FUNC(GetDeviceProperties, name)               \
+    ASSIGN_DRIVER_FUNC(CreateComputePipeline, name)             \
+    ASSIGN_DRIVER_FUNC(CreateGraphicsPipeline, name)            \
+    ASSIGN_DRIVER_FUNC(CreateSampler, name)                     \
+    ASSIGN_DRIVER_FUNC(CreateShader, name)                      \
+    ASSIGN_DRIVER_FUNC(CreateDescriptorSetLayout, name)         \
+    ASSIGN_DRIVER_FUNC(CreateDescriptorSet, name)               \
+    ASSIGN_DRIVER_FUNC(CreateTexture, name)                     \
+    ASSIGN_DRIVER_FUNC(CreateBuffer, name)                      \
+    ASSIGN_DRIVER_FUNC(CreateTransferBuffer, name)              \
+    ASSIGN_DRIVER_FUNC(CreateXRSession, name)                   \
+    ASSIGN_DRIVER_FUNC(GetXRSwapchainFormats, name)             \
+    ASSIGN_DRIVER_FUNC(CreateXRSwapchain, name)                 \
+    ASSIGN_DRIVER_FUNC(SetBufferName, name)                     \
+    ASSIGN_DRIVER_FUNC(SetTextureName, name)                    \
+    ASSIGN_DRIVER_FUNC(InsertDebugLabel, name)                  \
+    ASSIGN_DRIVER_FUNC(PushDebugGroup, name)                    \
+    ASSIGN_DRIVER_FUNC(PopDebugGroup, name)                     \
+    ASSIGN_DRIVER_FUNC(ReleaseTexture, name)                    \
+    ASSIGN_DRIVER_FUNC(ReleaseSampler, name)                    \
+    ASSIGN_DRIVER_FUNC(ReleaseBuffer, name)                     \
+    ASSIGN_DRIVER_FUNC(ReleaseTransferBuffer, name)             \
+    ASSIGN_DRIVER_FUNC(ReleaseDescriptorSetLayout, name)        \
+    ASSIGN_DRIVER_FUNC(ReleaseDescriptorSet, name)              \
+    ASSIGN_DRIVER_FUNC(ReleaseShader, name)                     \
+    ASSIGN_DRIVER_FUNC(ReleaseComputePipeline, name)            \
+    ASSIGN_DRIVER_FUNC(ReleaseGraphicsPipeline, name)           \
+    ASSIGN_DRIVER_FUNC(WriteSamplerToDescriptorSet, name)       \
+    ASSIGN_DRIVER_FUNC(WriteTextureToDescriptorSet, name)       \
+    ASSIGN_DRIVER_FUNC(WriteBufferToDescriptorSet, name)        \
+    ASSIGN_DRIVER_FUNC(CopyDescriptorSetToDescriptorSet, name)  \
+    ASSIGN_DRIVER_FUNC(CycleDescriptorSet, name)                \
+    ASSIGN_DRIVER_FUNC(BindGraphicsDescriptorSets, name)        \
+    ASSIGN_DRIVER_FUNC(BindComputeDescriptorSets, name)         \
+    ASSIGN_DRIVER_FUNC(BeginRenderPass, name)                   \
+    ASSIGN_DRIVER_FUNC(BindGraphicsPipeline, name)              \
+    ASSIGN_DRIVER_FUNC(SetViewport, name)                       \
+    ASSIGN_DRIVER_FUNC(SetScissor, name)                        \
+    ASSIGN_DRIVER_FUNC(SetBlendConstants, name)                 \
+    ASSIGN_DRIVER_FUNC(SetStencilReference, name)               \
+    ASSIGN_DRIVER_FUNC(BindVertexBuffers, name)                 \
+    ASSIGN_DRIVER_FUNC(BindIndexBuffer, name)                   \
+    ASSIGN_DRIVER_FUNC(BindVertexSamplers, name)                \
+    ASSIGN_DRIVER_FUNC(BindVertexStorageTextures, name)         \
+    ASSIGN_DRIVER_FUNC(BindVertexStorageBuffers, name)          \
+    ASSIGN_DRIVER_FUNC(BindFragmentSamplers, name)              \
+    ASSIGN_DRIVER_FUNC(BindFragmentStorageTextures, name)       \
+    ASSIGN_DRIVER_FUNC(BindFragmentStorageBuffers, name)        \
+    ASSIGN_DRIVER_FUNC(PushVertexUniformData, name)             \
+    ASSIGN_DRIVER_FUNC(PushFragmentUniformData, name)           \
+    ASSIGN_DRIVER_FUNC(DrawIndexedPrimitives, name)             \
+    ASSIGN_DRIVER_FUNC(DrawPrimitives, name)                    \
+    ASSIGN_DRIVER_FUNC(DrawPrimitivesIndirect, name)            \
+    ASSIGN_DRIVER_FUNC(DrawIndexedPrimitivesIndirect, name)     \
+    ASSIGN_DRIVER_FUNC(EndRenderPass, name)                     \
+    ASSIGN_DRIVER_FUNC(BeginComputePass, name)                  \
+    ASSIGN_DRIVER_FUNC(BindComputePipeline, name)               \
+    ASSIGN_DRIVER_FUNC(BindComputeSamplers, name)               \
+    ASSIGN_DRIVER_FUNC(BindComputeStorageTextures, name)        \
+    ASSIGN_DRIVER_FUNC(BindComputeStorageBuffers, name)         \
+    ASSIGN_DRIVER_FUNC(PushComputeUniformData, name)            \
+    ASSIGN_DRIVER_FUNC(DispatchCompute, name)                   \
+    ASSIGN_DRIVER_FUNC(DispatchComputeIndirect, name)           \
+    ASSIGN_DRIVER_FUNC(EndComputePass, name)                    \
+    ASSIGN_DRIVER_FUNC(MapTransferBuffer, name)                 \
+    ASSIGN_DRIVER_FUNC(UnmapTransferBuffer, name)               \
+    ASSIGN_DRIVER_FUNC(BeginCopyPass, name)                     \
+    ASSIGN_DRIVER_FUNC(UploadToTexture, name)                   \
+    ASSIGN_DRIVER_FUNC(UploadToBuffer, name)                    \
+    ASSIGN_DRIVER_FUNC(DownloadFromTexture, name)               \
+    ASSIGN_DRIVER_FUNC(DownloadFromBuffer, name)                \
+    ASSIGN_DRIVER_FUNC(CopyTextureToTexture, name)              \
+    ASSIGN_DRIVER_FUNC(CopyBufferToBuffer, name)                \
+    ASSIGN_DRIVER_FUNC(GenerateMipmaps, name)                   \
+    ASSIGN_DRIVER_FUNC(EndCopyPass, name)                       \
+    ASSIGN_DRIVER_FUNC(Blit, name)                              \
+    ASSIGN_DRIVER_FUNC(SupportsSwapchainComposition, name)      \
+    ASSIGN_DRIVER_FUNC(SupportsPresentMode, name)               \
+    ASSIGN_DRIVER_FUNC(ClaimWindow, name)                       \
+    ASSIGN_DRIVER_FUNC(ReleaseWindow, name)                     \
+    ASSIGN_DRIVER_FUNC(SetSwapchainParameters, name)            \
+    ASSIGN_DRIVER_FUNC(SetAllowedFramesInFlight, name)          \
+    ASSIGN_DRIVER_FUNC(GetSwapchainTextureFormat, name)         \
+    ASSIGN_DRIVER_FUNC(AcquireCommandBuffer, name)              \
+    ASSIGN_DRIVER_FUNC(AcquireSwapchainTexture, name)           \
+    ASSIGN_DRIVER_FUNC(WaitForSwapchain, name)                  \
+    ASSIGN_DRIVER_FUNC(WaitAndAcquireSwapchainTexture, name)    \
+    ASSIGN_DRIVER_FUNC(Submit, name)                            \
+    ASSIGN_DRIVER_FUNC(SubmitAndAcquireFence, name)             \
+    ASSIGN_DRIVER_FUNC(Cancel, name)                            \
+    ASSIGN_DRIVER_FUNC(Wait, name)                              \
+    ASSIGN_DRIVER_FUNC(WaitForFences, name)                     \
+    ASSIGN_DRIVER_FUNC(QueryFence, name)                        \
+    ASSIGN_DRIVER_FUNC(ReleaseFence, name)                      \
+    ASSIGN_DRIVER_FUNC(SupportsTextureFormat, name)             \
     ASSIGN_DRIVER_FUNC(SupportsSampleCount, name)
 
 typedef struct SDL_GPUBootstrap

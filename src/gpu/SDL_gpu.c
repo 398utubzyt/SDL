@@ -136,6 +136,12 @@
         return retval;                                       \
     }
 
+#define CHECK_DESCRIPTORRANGETYPE_ENUM_INVALID(enumval, retval)                                                    \
+    if (enumval <= SDL_GPU_DESCRIPTORRANGETYPE_INVALID || enumval >= SDL_GPU_DESCRIPTORRANGETYPE_MAX_ENUM_VALUE) { \
+        SDL_assert_release(!"Invalid descriptor range type enum!");                                                \
+        return retval;                                                                                             \
+    }
+
 #define CHECK_VERTEXELEMENTFORMAT_ENUM_INVALID(enumval, retval)       \
     if (enumval <= SDL_GPU_VERTEXELEMENTFORMAT_INVALID || enumval >= SDL_GPU_VERTEXELEMENTFORMAT_MAX_ENUM_VALUE) {  \
         SDL_assert_release(!"Invalid vertex format enum!");          \
@@ -1253,6 +1259,67 @@ SDL_GPUShader *SDL_CreateGPUShader(
         createinfo);
 }
 
+SDL_GPUDescriptorSetLayout *SDL_CreateGPUDescriptorSetLayout(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLayoutCreateInfo *createinfo)
+{
+    CHECK_DEVICE_MAGIC(device, NULL);
+
+    CHECK_PARAM(createinfo == NULL) {
+        SDL_InvalidParamError("createinfo");
+        return NULL;
+    }
+
+    if (device->debug_mode) {
+        bool failed = false;
+
+        if (createinfo->num_ranges <= 0) {
+            SDL_assert_release(!"Descriptor set layout must have at least 1 binding range");
+            failed = true;
+        }
+
+        if (createinfo->ranges == NULL) {
+            SDL_assert_release(!"Descriptor set layout ranges must be non-NULL");
+            failed = true;
+        }
+
+        if (!failed) {
+            for (Uint32 i = 0; i < createinfo->num_ranges; i += 1) {
+                CHECK_DESCRIPTORRANGETYPE_ENUM_INVALID(createinfo->ranges[i].type, NULL);
+
+                if (createinfo->ranges[i].count == 0) {
+                    SDL_assert_release(!"Descriptor range must have at least 1 element");
+                    failed = true;
+                }
+            }
+        }
+
+        if (failed) {
+            return NULL;
+        }
+    }
+
+    return device->CreateDescriptorSetLayout(
+        device->driverData,
+        createinfo);
+}
+
+SDL_GPUDescriptorSet *SDL_CreateGPUDescriptorSet(
+    SDL_GPUDevice *device,
+    SDL_GPUDescriptorSetLayout *layout)
+{
+    CHECK_DEVICE_MAGIC(device, NULL);
+
+    CHECK_PARAM(layout == NULL) {
+        SDL_InvalidParamError("layout");
+        return NULL;
+    }
+
+    return device->CreateDescriptorSet(
+        device->driverData,
+        layout);
+}
+
 SDL_GPUTexture *SDL_CreateGPUTexture(
     SDL_GPUDevice *device,
     const SDL_GPUTextureCreateInfo *createinfo)
@@ -1613,6 +1680,36 @@ void SDL_ReleaseGPUTransferBuffer(
         transfer_buffer);
 }
 
+void SDL_ReleaseGPUDescriptorSetLayout(
+    SDL_GPUDevice *device,
+    SDL_GPUDescriptorSetLayout *layout)
+{
+    if (layout == NULL) {
+        return;
+    }
+
+    CHECK_DEVICE_MAGIC(device, );
+
+    device->ReleaseDescriptorSetLayout(
+        device->driverData,
+        layout);
+}
+
+void SDL_ReleaseGPUDescriptorSet(
+    SDL_GPUDevice *device,
+    SDL_GPUDescriptorSet *set)
+{
+    if(set == NULL) {
+        return;
+    }
+
+    CHECK_DEVICE_MAGIC(device, );
+
+    device->ReleaseDescriptorSet(
+        device->driverData,
+        set);
+}
+
 void SDL_ReleaseGPUShader(
     SDL_GPUDevice *device,
     SDL_GPUShader *shader)
@@ -1796,6 +1893,229 @@ void SDL_PushGPUComputeUniformData(
         slot_index,
         data,
         length);
+}
+
+// Descriptor Set
+
+void SDL_WriteGPUSamplerToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUTextureSamplerBinding *binding)
+{
+    CHECK_PARAM(device == NULL) {
+        SDL_InvalidParamError("device");
+        return;
+    }
+    CHECK_PARAM(dst == NULL) {
+        SDL_InvalidParamError("dst");
+        return;
+    }
+    CHECK_PARAM(binding == NULL) {
+        SDL_InvalidParamError("binding");
+        return;
+    }
+
+    if (device->debug_mode) {
+        if (dst->set == NULL) {
+            SDL_assert_release(!"Descriptor set is null");
+            return;
+        }
+
+        if (binding->sampler == NULL) {
+            SDL_assert_release(!"Sampler is null");
+            return;
+        }
+
+        if (binding->texture == NULL) {
+            SDL_assert_release(!"Texture is null");
+            return;
+        }
+    }
+
+    device->WriteSamplerToDescriptorSet(
+        device,
+        dst,
+        binding);
+}
+
+void SDL_WriteGPUTextureToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUTexture *texture)
+{
+    CHECK_PARAM (device == NULL) {
+        SDL_InvalidParamError("device");
+        return;
+    }
+    CHECK_PARAM(dst == NULL) {
+        SDL_InvalidParamError("dst");
+        return;
+    }
+    CHECK_PARAM(texture == NULL) {
+        SDL_InvalidParamError("texture");
+        return;
+    }
+
+    if (device->debug_mode) {
+        if (dst->set == NULL) {
+            SDL_assert_release(!"Descriptor set is null");
+            return;
+        }
+    }
+
+    device->WriteTextureToDescriptorSet(
+        device,
+        dst,
+        texture);
+}
+
+void SDL_WriteGPUBufferToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUBufferBinding *binding)
+{
+    CHECK_PARAM(device == NULL) {
+        SDL_InvalidParamError("device");
+        return;
+    }
+    CHECK_PARAM(dst == NULL) {
+        SDL_InvalidParamError("dst");
+        return;
+    }
+    CHECK_PARAM(binding == NULL) {
+        SDL_InvalidParamError("binding");
+        return;
+    }
+
+    if (device->debug_mode) {
+        if (dst->set == NULL) {
+            SDL_assert_release(!"Descriptor set is null");
+            return;
+        }
+    }
+
+    device->WriteBufferToDescriptorSet(
+        device,
+        dst,
+        binding);
+}
+
+void SDL_CopyGPUDescriptorSetToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *src,
+    const SDL_GPUDescriptorSetLocation *dst,
+    Uint32 num_descriptors)
+{
+    CHECK_PARAM (device == NULL) {
+        SDL_InvalidParamError("device");
+        return;
+    }
+    CHECK_PARAM(src == NULL) {
+        SDL_InvalidParamError("src");
+        return;
+    }
+    CHECK_PARAM(dst == NULL) {
+        SDL_InvalidParamError("dst");
+        return;
+    }
+
+    if (device->debug_mode) {
+        if (src->set == NULL) {
+            SDL_assert_release(!"Source descriptor set is null");
+            return;
+        }
+
+        if (dst->set == NULL) {
+            SDL_assert_release(!"Destination descriptor set is null");
+            return;
+        }
+    }
+
+    device->CopyDescriptorSetToDescriptorSet(
+        device,
+        src,
+        dst,
+        num_descriptors);
+}
+
+void SDL_CycleGPUDescriptorSet(
+    SDL_GPUDevice *device,
+    SDL_GPUDescriptorSet *set)
+{
+    CHECK_PARAM(device == NULL) {
+        SDL_InvalidParamError("device");
+        return;
+    }
+    CHECK_PARAM(set == NULL) {
+        SDL_InvalidParamError("set");
+        return;
+    }
+
+    device->CycleDescriptorSet(
+        device,
+        set);
+}
+
+void SDL_BindGPUGraphiocsDescriptorSets(
+    SDL_GPUCommandBuffer *command_buffer,
+    SDL_GPUDescriptorSet *const *sets,
+    Uint32 num_sets)
+{
+    CHECK_PARAM(command_buffer == NULL) {
+        SDL_InvalidParamError("command_buffer");
+        return;
+    }
+    CHECK_PARAM(sets == NULL) {
+        SDL_InvalidParamError("sets");
+        return;
+    }
+
+    if (COMMAND_BUFFER_DEVICE->debug_mode) {
+        CHECK_COMMAND_BUFFER
+
+        for (Uint32 i = 0; i < num_sets; i += 1) {
+            if (sets[i] == NULL) {
+                SDL_assert_release(!"Descriptor set is null");
+                return;
+            }
+        }
+    }
+
+    COMMAND_BUFFER_DEVICE->BindGraphicsDescriptorSets(
+        command_buffer,
+        sets,
+        num_sets);
+}
+
+void SDL_BindGPUComputeDescriptorSets(
+    SDL_GPUCommandBuffer *command_buffer,
+    SDL_GPUDescriptorSet *const *sets,
+    Uint32 num_sets)
+{
+    CHECK_PARAM(command_buffer == NULL) {
+        SDL_InvalidParamError("command_buffer");
+        return;
+    }
+    CHECK_PARAM(sets == NULL) {
+        SDL_InvalidParamError("sets");
+        return;
+    }
+
+    if (COMMAND_BUFFER_DEVICE->debug_mode) {
+        CHECK_COMMAND_BUFFER
+
+        for (Uint32 i = 0; i < num_sets; i += 1) {
+            if (sets[i] == NULL) {
+                SDL_assert_release(!"Descriptor set is null");
+                return;
+            }
+        }
+    }
+
+    COMMAND_BUFFER_DEVICE->BindComputeDescriptorSets(
+        command_buffer,
+        sets,
+        num_sets);
 }
 
 // Render Pass
