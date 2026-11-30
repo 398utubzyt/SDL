@@ -3344,6 +3344,7 @@ static void VULKAN_INTERNAL_DestroyCommandPool(
         SDL_free(commandBuffer->usedSamplers);
         SDL_free(commandBuffer->usedGraphicsPipelines);
         SDL_free(commandBuffer->usedComputePipelines);
+        SDL_free(commandBuffer->usedDescriptorSets);
         SDL_free(commandBuffer->usedFramebuffers);
         SDL_free(commandBuffer->usedUniformBuffers);
 
@@ -8654,7 +8655,7 @@ static void VULKAN_INTERNAL_PushUniformData(
 static void VULKAN_WriteSamplerToDescriptorSet(
     SDL_GPUDevice *driverData,
     const SDL_GPUDescriptorSetLocation *dst,
-    SDL_GPUTextureSamplerBinding *binding)
+    const SDL_GPUTextureSamplerBinding *binding)
 {
     VulkanRenderer *renderer = (VulkanRenderer *)driverData;
     ExplicitDescriptorSetContainer *vulkanSet = (ExplicitDescriptorSetContainer *)dst->set;
@@ -8719,7 +8720,7 @@ static void VULKAN_WriteTextureToDescriptorSet(
 static void VULKAN_WriteBufferToDescriptorSet(
     SDL_GPUDevice *driverData,
     const SDL_GPUDescriptorSetLocation *dst,
-    SDL_GPUBufferBinding *binding)
+    const SDL_GPUBufferBinding *binding)
 {
     VulkanRenderer *renderer = (VulkanRenderer *)driverData;
     ExplicitDescriptorSetContainer *vulkanSet = (ExplicitDescriptorSetContainer *)dst->set;
@@ -11630,6 +11631,11 @@ static void VULKAN_INTERNAL_CleanCommandBuffer(
         (void)SDL_AtomicDecRef(&commandBuffer->usedComputePipelines[i]->referenceCount);
     }
     commandBuffer->usedComputePipelineCount = 0;
+
+    for (Sint32 i = 0; i < commandBuffer->usedDescriptorSetCount; i += 1) {
+        (void)SDL_AtomicDecRef(&commandBuffer->usedDescriptorSets[i]->referenceCount);
+    }
+    commandBuffer->usedDescriptorSetCount = 0;
 
     for (Sint32 i = 0; i < commandBuffer->usedFramebufferCount; i += 1) {
         (void)SDL_AtomicDecRef(&commandBuffer->usedFramebuffers[i]->referenceCount);

@@ -1900,7 +1900,7 @@ void SDL_PushGPUComputeUniformData(
 void SDL_WriteGPUSamplerToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *dst,
-    SDL_GPUTextureSamplerBinding *binding)
+    const SDL_GPUTextureSamplerBinding *binding)
 {
     CHECK_PARAM(device == NULL) {
         SDL_InvalidParamError("device");
@@ -1972,7 +1972,7 @@ void SDL_WriteGPUTextureToDescriptorSet(
 void SDL_WriteGPUBufferToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *dst,
-    SDL_GPUBufferBinding *binding)
+    const SDL_GPUBufferBinding *binding)
 {
     CHECK_PARAM(device == NULL) {
         SDL_InvalidParamError("device");

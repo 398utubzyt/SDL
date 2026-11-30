@@ -3815,7 +3815,7 @@ extern SDL_DECLSPEC void SDLCALL SDL_PushGPUComputeUniformData(
 extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUSamplerToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *dst,
-    SDL_GPUTextureSamplerBinding *binding);
+    const SDL_GPUTextureSamplerBinding *binding);
 
 /**
  * Writes a storage texture to a descriptor set.
@@ -3847,7 +3847,7 @@ extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUTextureToDescriptorSet(
 extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUBufferToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *dst,
-    SDL_GPUBufferBinding *binding);
+    const SDL_GPUBufferBinding *binding);
 
 /**
  * Copies the data from one descriptor set to another.

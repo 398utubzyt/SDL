@@ -805,7 +805,7 @@ struct SDL_GPUDevice
     void (*WriteSamplerToDescriptorSet)(
         SDL_GPUDevice *driverData,
         const SDL_GPUDescriptorSetLocation *dst,
-        SDL_GPUTextureSamplerBinding *binding);
+        const SDL_GPUTextureSamplerBinding *binding);
 
     void (*WriteTextureToDescriptorSet)(
         SDL_GPUDevice *driverData,
@@ -815,7 +815,7 @@ struct SDL_GPUDevice
     void (*WriteBufferToDescriptorSet)(
         SDL_GPUDevice *driverData,
         const SDL_GPUDescriptorSetLocation *dst,
-        SDL_GPUBufferBinding *buffer);
+        const SDL_GPUBufferBinding *buffer);
 
     void (*CopyDescriptorSetToDescriptorSet)(
         SDL_GPUDevice *driverData,
