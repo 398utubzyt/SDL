@@ -721,6 +721,12 @@ struct SDL_GPUDevice
         Uint32 size,
         const char *debugName);
 
+    SDL_GPUUniformBuffer *(*CreateUniformBuffer)(
+        SDL_GPURenderer *driverData,
+        SDL_GPUUniformBufferUsage usage,
+        Uint32 size,
+        const char *debugName);
+
     XrResult (*CreateXRSession)(
         SDL_GPURenderer *driverData,
         const XrSessionCreateInfo *createinfo,
@@ -780,6 +786,10 @@ struct SDL_GPUDevice
         SDL_GPURenderer *driverData,
         SDL_GPUTransferBuffer *transferBuffer);
 
+    void (*ReleaseUniformBuffer)(
+        SDL_GPURenderer *driverData,
+        SDL_GPUUniformBuffer *uniformBuffer);
+
     void (*ReleaseDescriptorSetLayout)(
         SDL_GPURenderer *driverData,
         SDL_GPUDescriptorSetLayout *layout);
@@ -816,6 +826,11 @@ struct SDL_GPUDevice
         SDL_GPUDevice *driverData,
         const SDL_GPUDescriptorSetLocation *dst,
         const SDL_GPUBufferBinding *buffer);
+
+    void (*WriteUniformBufferToDescriptorSet)(
+        SDL_GPUDevice *driverData,
+        const SDL_GPUDescriptorSetLocation *dst,
+        SDL_GPUUniformBuffer *uniformBuffer);
 
     void (*CopyDescriptorSetToDescriptorSet)(
         SDL_GPUDevice *driverData,
@@ -1016,6 +1031,17 @@ struct SDL_GPUDevice
         SDL_GPURenderer *device,
         SDL_GPUTransferBuffer *transferBuffer);
 
+    // UniformBuffer Data
+
+    void *(*MapUniformBuffer)(
+        SDL_GPURenderer *device,
+        SDL_GPUUniformBuffer *uniformBuffer,
+        bool cycle);
+
+    void (*UnmapUniformBuffer)(
+        SDL_GPURenderer *device,
+        SDL_GPUUniformBuffer *uniformBuffer);
+
     // Copy Pass
 
     void (*BeginCopyPass)(
@@ -1197,6 +1223,7 @@ struct SDL_GPUDevice
     ASSIGN_DRIVER_FUNC(CreateTexture, name)                     \
     ASSIGN_DRIVER_FUNC(CreateBuffer, name)                      \
     ASSIGN_DRIVER_FUNC(CreateTransferBuffer, name)              \
+    ASSIGN_DRIVER_FUNC(CreateUniformBuffer, name)               \
     ASSIGN_DRIVER_FUNC(CreateXRSession, name)                   \
     ASSIGN_DRIVER_FUNC(GetXRSwapchainFormats, name)             \
     ASSIGN_DRIVER_FUNC(CreateXRSwapchain, name)                 \
@@ -1209,6 +1236,7 @@ struct SDL_GPUDevice
     ASSIGN_DRIVER_FUNC(ReleaseSampler, name)                    \
     ASSIGN_DRIVER_FUNC(ReleaseBuffer, name)                     \
     ASSIGN_DRIVER_FUNC(ReleaseTransferBuffer, name)             \
+    ASSIGN_DRIVER_FUNC(ReleaseUniformBuffer, name)              \
     ASSIGN_DRIVER_FUNC(ReleaseDescriptorSetLayout, name)        \
     ASSIGN_DRIVER_FUNC(ReleaseDescriptorSet, name)              \
     ASSIGN_DRIVER_FUNC(ReleaseShader, name)                     \
@@ -1217,6 +1245,7 @@ struct SDL_GPUDevice
     ASSIGN_DRIVER_FUNC(WriteSamplerToDescriptorSet, name)       \
     ASSIGN_DRIVER_FUNC(WriteTextureToDescriptorSet, name)       \
     ASSIGN_DRIVER_FUNC(WriteBufferToDescriptorSet, name)        \
+    ASSIGN_DRIVER_FUNC(WriteUniformBufferToDescriptorSet, name) \
     ASSIGN_DRIVER_FUNC(CopyDescriptorSetToDescriptorSet, name)  \
     ASSIGN_DRIVER_FUNC(CycleDescriptorSet, name)                \
     ASSIGN_DRIVER_FUNC(BindGraphicsDescriptorSets, name)        \
@@ -1253,6 +1282,8 @@ struct SDL_GPUDevice
     ASSIGN_DRIVER_FUNC(EndComputePass, name)                    \
     ASSIGN_DRIVER_FUNC(MapTransferBuffer, name)                 \
     ASSIGN_DRIVER_FUNC(UnmapTransferBuffer, name)               \
+    ASSIGN_DRIVER_FUNC(MapUniformBuffer, name)                  \
+    ASSIGN_DRIVER_FUNC(UnmapUniformBuffer, name)                \
     ASSIGN_DRIVER_FUNC(BeginCopyPass, name)                     \
     ASSIGN_DRIVER_FUNC(UploadToTexture, name)                   \
     ASSIGN_DRIVER_FUNC(UploadToBuffer, name)                    \

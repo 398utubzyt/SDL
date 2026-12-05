@@ -1514,6 +1514,33 @@ SDL_GPUTransferBuffer *SDL_CreateGPUTransferBuffer(
         debugName);
 }
 
+SDL_GPUUniformBuffer *SDL_CreateGPUUniformBuffer(
+    SDL_GPUDevice *device,
+    const SDL_GPUUniformBufferCreateInfo *createinfo)
+{
+    CHECK_DEVICE_MAGIC(device, NULL);
+
+    CHECK_PARAM (createinfo == NULL) {
+        SDL_InvalidParamError("createinfo");
+        return NULL;
+    }
+
+    if (device->debug_mode) {
+        if (createinfo->usage != SDL_GPU_UNIFORMBUFFERUSAGE_GRAPHICS &&
+            createinfo->usage != SDL_GPU_UNIFORMBUFFERUSAGE_COMPUTE) {
+            SDL_assert_release(!"Invalid transfer buffer usage!");
+        }
+    }
+
+    const char *debugName = SDL_GetStringProperty(createinfo->props, SDL_PROP_GPU_UNIFORMBUFFER_CREATE_NAME_STRING, NULL);
+
+    return device->CreateUniformBuffer(
+        device->driverData,
+        createinfo->usage,
+        createinfo->size,
+        debugName);
+}
+
 // Debug Naming
 
 void SDL_SetGPUBufferName(
@@ -1678,6 +1705,21 @@ void SDL_ReleaseGPUTransferBuffer(
     device->ReleaseTransferBuffer(
         device->driverData,
         transfer_buffer);
+}
+
+void SDL_ReleaseGPUUniformBuffer(
+    SDL_GPUDevice *device,
+    SDL_GPUUniformBuffer *uniform_buffer)
+{
+    if (uniform_buffer == NULL) {
+        return;
+    }
+
+    CHECK_DEVICE_MAGIC(device, );
+
+    device->ReleaseUniformBuffer(
+        device->driverData,
+        uniform_buffer);
 }
 
 void SDL_ReleaseGPUDescriptorSetLayout(
@@ -2000,6 +2042,37 @@ void SDL_WriteGPUBufferToDescriptorSet(
         binding);
 }
 
+void SDL_WriteGPUUniformBufferToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUUniformBuffer *uniform_buffer)
+{
+    CHECK_PARAM (device == NULL) {
+        SDL_InvalidParamError("device");
+        return;
+    }
+    CHECK_PARAM (dst == NULL) {
+        SDL_InvalidParamError("dst");
+        return;
+    }
+    CHECK_PARAM (uniform_buffer == NULL) {
+        SDL_InvalidParamError("uniform_buffer");
+        return;
+    }
+
+    if (device->debug_mode) {
+        if (dst->set == NULL) {
+            SDL_assert_release(!"Descriptor set is null");
+            return;
+        }
+    }
+
+    device->WriteUniformBufferToDescriptorSet(
+        device,
+        dst,
+        uniform_buffer);
+}
+
 void SDL_CopyGPUDescriptorSetToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *src,
@@ -2056,7 +2129,7 @@ void SDL_CycleGPUDescriptorSet(
         set);
 }
 
-void SDL_BindGPUGraphiocsDescriptorSets(
+void SDL_BindGPUGraphicsDescriptorSets(
     SDL_GPUCommandBuffer *command_buffer,
     SDL_GPUDescriptorSet *const *sets,
     Uint32 num_sets)
@@ -3136,6 +3209,42 @@ void SDL_UnmapGPUTransferBuffer(
     device->UnmapTransferBuffer(
         device->driverData,
         transfer_buffer);
+}
+
+// UniformBuffer Data
+
+void *SDL_MapGPUUniformBuffer(
+    SDL_GPUDevice *device,
+    SDL_GPUUniformBuffer *uniform_buffer,
+    bool cycle)
+{
+    CHECK_DEVICE_MAGIC(device, NULL);
+
+    CHECK_PARAM (uniform_buffer == NULL) {
+        SDL_InvalidParamError("uniform_buffer");
+        return NULL;
+    }
+
+    return device->MapUniformBuffer(
+        device->driverData,
+        uniform_buffer,
+        cycle);
+}
+
+void SDL_UnmapGPUUniformBuffer(
+    SDL_GPUDevice *device,
+    SDL_GPUUniformBuffer *uniform_buffer)
+{
+    CHECK_DEVICE_MAGIC(device, );
+
+    CHECK_PARAM (uniform_buffer == NULL) {
+        SDL_InvalidParamError("uniform_buffer");
+        return;
+    }
+
+    device->UnmapUniformBuffer(
+        device->driverData,
+        uniform_buffer);
 }
 
 // Copy Pass

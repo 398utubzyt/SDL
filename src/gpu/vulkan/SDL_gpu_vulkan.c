@@ -456,7 +456,7 @@ typedef struct VulkanCommandPool VulkanCommandPool;
 typedef struct VulkanMemoryAllocation VulkanMemoryAllocation;
 typedef struct VulkanBuffer VulkanBuffer;
 typedef struct VulkanBufferContainer VulkanBufferContainer;
-typedef struct VulkanUniformBuffer VulkanUniformBuffer;
+typedef struct ImplicitVulkanUniformBuffer ImplicitVulkanUniformBuffer;
 typedef struct VulkanTexture VulkanTexture;
 typedef struct VulkanTextureContainer VulkanTextureContainer;
 typedef struct ExplicitDescriptorSetContainer ExplicitDescriptorSetContainer;
@@ -553,7 +553,7 @@ struct VulkanBuffer
     SDL_AtomicInt referenceCount;
     bool transitioned;
     bool markedForDestroy; // so that defrag doesn't double-free
-    VulkanUniformBuffer *uniformBufferForDefrag;
+    ImplicitVulkanUniformBuffer *uniformBufferForDefrag;
 };
 
 struct VulkanBufferContainer
@@ -664,6 +664,8 @@ typedef Uint32 VulkanBufferUsageModeFlags;
 #define VULKAN_BUFFER_USAGE_MODE_GRAPHICS_STORAGE_READ          (1u << 5)
 #define VULKAN_BUFFER_USAGE_MODE_COMPUTE_STORAGE_READ           (1u << 6)
 #define VULKAN_BUFFER_USAGE_MODE_COMPUTE_STORAGE_READ_WRITE     (1u << 7)
+#define VULKAN_BUFFER_USAGE_MODE_GRAPHICS_UNIFORM               (1u << 8)
+#define VULKAN_BUFFER_USAGE_MODE_COMPUTE_UNIFORM                (1u << 9)
 
 typedef enum VulkanTextureUsageMode
 {
@@ -743,7 +745,7 @@ typedef struct VulkanPresentData
     Uint32 swapchainImageIndex;
 } VulkanPresentData;
 
-struct VulkanUniformBuffer
+struct ImplicitVulkanUniformBuffer
 {
     VulkanBuffer *buffer;
     Uint32 drawOffset;
@@ -1136,9 +1138,9 @@ typedef struct VulkanCommandBuffer
 
     // Uniform buffers
 
-    VulkanUniformBuffer *vertexUniformBuffers[MAX_UNIFORM_BUFFERS_PER_STAGE];
-    VulkanUniformBuffer *fragmentUniformBuffers[MAX_UNIFORM_BUFFERS_PER_STAGE];
-    VulkanUniformBuffer *computeUniformBuffers[MAX_UNIFORM_BUFFERS_PER_STAGE];
+    ImplicitVulkanUniformBuffer *vertexUniformBuffers[MAX_UNIFORM_BUFFERS_PER_STAGE];
+    ImplicitVulkanUniformBuffer *fragmentUniformBuffers[MAX_UNIFORM_BUFFERS_PER_STAGE];
+    ImplicitVulkanUniformBuffer *computeUniformBuffers[MAX_UNIFORM_BUFFERS_PER_STAGE];
 
     // Track used resources
 
@@ -1178,7 +1180,7 @@ typedef struct VulkanCommandBuffer
     Sint32 usedFramebufferCount;
     Sint32 usedFramebufferCapacity;
 
-    VulkanUniformBuffer **usedUniformBuffers;
+    ImplicitVulkanUniformBuffer **usedUniformBuffers;
     Sint32 usedUniformBufferCount;
     Sint32 usedUniformBufferCapacity;
 
@@ -1278,7 +1280,7 @@ struct VulkanRenderer
     SDL_HashTable *implicitDescriptorSetLayoutHashTable;
     SDL_HashTable *explicitPipelineResourceLayoutHashTable;
 
-    VulkanUniformBuffer **uniformBufferPool;
+    ImplicitVulkanUniformBuffer **uniformBufferPool;
     Uint32 uniformBufferPoolCount;
     Uint32 uniformBufferPoolCapacity;
 
@@ -2656,7 +2658,7 @@ static void VULKAN_INTERNAL_TrackFramebuffer(
 
 static void VULKAN_INTERNAL_TrackUniformBuffer(
     VulkanCommandBuffer *commandBuffer,
-    VulkanUniformBuffer *uniformBuffer)
+    ImplicitVulkanUniformBuffer *uniformBuffer)
 {
     for (Sint32 i = commandBuffer->usedUniformBufferCount - 1; i >= 0; i -= 1) {
         if (commandBuffer->usedUniformBuffers[i] == uniformBuffer) {
@@ -2668,7 +2670,7 @@ static void VULKAN_INTERNAL_TrackUniformBuffer(
         commandBuffer->usedUniformBufferCapacity += 1;
         commandBuffer->usedUniformBuffers = SDL_realloc(
             commandBuffer->usedUniformBuffers,
-            commandBuffer->usedUniformBufferCapacity * sizeof(VulkanUniformBuffer *));
+            commandBuffer->usedUniformBufferCapacity * sizeof(ImplicitVulkanUniformBuffer *));
     }
     commandBuffer->usedUniformBuffers[commandBuffer->usedUniformBufferCount] = uniformBuffer;
     commandBuffer->usedUniformBufferCount += 1;
@@ -3003,7 +3005,7 @@ static VulkanBufferUsageModeFlags VULKAN_INTERNAL_DefaultBufferUsageMode(
     }
     if (buffer->usage & SDL_GPU_BUFFERUSAGE_INDIRECT) {
         flags |= VULKAN_BUFFER_USAGE_MODE_INDIRECT;
-    } 
+    }
     if (buffer->usage & SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ) {
         flags |= VULKAN_BUFFER_USAGE_MODE_GRAPHICS_STORAGE_READ;
     }
@@ -3014,7 +3016,7 @@ static VulkanBufferUsageModeFlags VULKAN_INTERNAL_DefaultBufferUsageMode(
     // If no read flags are set, read-write can be the default.
     if (!flags && buffer->usage & SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE) {
         flags = VULKAN_BUFFER_USAGE_MODE_COMPUTE_STORAGE_READ_WRITE;
-    } 
+    }
 
     if (!flags) {
         SDL_LogError(SDL_LOG_CATEGORY_GPU, "Buffer has no default usage mode!");
@@ -7705,11 +7707,12 @@ static SDL_GPUBuffer *VULKAN_CreateBuffer(
         debugName);
 }
 
-static VulkanUniformBuffer *VULKAN_INTERNAL_CreateUniformBuffer(
+static ImplicitVulkanUniformBuffer *VULKAN_INTERNAL_CreateUniformBuffer(
     VulkanRenderer *renderer,
-    Uint32 size)
+    Uint32 size,
+    const char *debugName)
 {
-    VulkanUniformBuffer *uniformBuffer = SDL_calloc(1, sizeof(VulkanUniformBuffer));
+    ImplicitVulkanUniformBuffer *uniformBuffer = SDL_calloc(1, sizeof(ImplicitVulkanUniformBuffer));
 
     uniformBuffer->buffer = VULKAN_INTERNAL_CreateBuffer(
         renderer,
@@ -7717,7 +7720,7 @@ static VulkanUniformBuffer *VULKAN_INTERNAL_CreateUniformBuffer(
         0,
         VULKAN_BUFFER_TYPE_UNIFORM,
         false,
-        NULL);
+        debugName);
 
     uniformBuffer->drawOffset = 0;
     uniformBuffer->writeOffset = 0;
@@ -7738,6 +7741,21 @@ static SDL_GPUTransferBuffer *VULKAN_CreateTransferBuffer(
         0,
         VULKAN_BUFFER_TYPE_TRANSFER,
         true, // Dedicated allocations preserve the data even if a defrag is triggered.
+        debugName);
+}
+
+static SDL_GPUUniformBuffer *VULKAN_CreateUniformBuffer(
+    SDL_GPURenderer *driverData,
+    SDL_GPUUniformBufferUsage usage,
+    Uint32 size,
+    const char *debugName)
+{
+    return (SDL_GPUUniformBuffer *)VULKAN_INTERNAL_CreateBufferContainer(
+        (VulkanRenderer *)driverData,
+        (VkDeviceSize)size,
+        0,
+        VULKAN_BUFFER_TYPE_UNIFORM,
+        false,
         debugName);
 }
 
@@ -7883,6 +7901,18 @@ static void VULKAN_ReleaseTransferBuffer(
     VULKAN_INTERNAL_ReleaseBufferContainer(
         renderer,
         transferBufferContainer);
+}
+
+static void VULKAN_ReleaseUniformBuffer(
+    SDL_GPURenderer *driverData,
+    SDL_GPUUniformBuffer *uniformBuffer)
+{
+    VulkanRenderer *renderer = (VulkanRenderer *)driverData;
+    VulkanBufferContainer *uniformBufferContainer = (VulkanBufferContainer *)uniformBuffer;
+
+    VULKAN_INTERNAL_ReleaseBufferContainer(
+        renderer,
+        uniformBufferContainer);
 }
 
 static void VULKAN_ReleaseShader(
@@ -8525,11 +8555,11 @@ static void VULKAN_BindFragmentStorageBuffers(
     }
 }
 
-static VulkanUniformBuffer *VULKAN_INTERNAL_AcquireUniformBufferFromPool(
+static ImplicitVulkanUniformBuffer *VULKAN_INTERNAL_AcquireUniformBufferFromPool(
     VulkanCommandBuffer *commandBuffer)
 {
     VulkanRenderer *renderer = commandBuffer->renderer;
-    VulkanUniformBuffer *uniformBuffer;
+    ImplicitVulkanUniformBuffer *uniformBuffer;
 
     SDL_LockMutex(renderer->acquireUniformBufferLock);
 
@@ -8539,7 +8569,8 @@ static VulkanUniformBuffer *VULKAN_INTERNAL_AcquireUniformBufferFromPool(
     } else {
         uniformBuffer = VULKAN_INTERNAL_CreateUniformBuffer(
             renderer,
-            UNIFORM_BUFFER_SIZE);
+            UNIFORM_BUFFER_SIZE,
+            NULL);
     }
 
     SDL_UnlockMutex(renderer->acquireUniformBufferLock);
@@ -8551,13 +8582,13 @@ static VulkanUniformBuffer *VULKAN_INTERNAL_AcquireUniformBufferFromPool(
 
 static void VULKAN_INTERNAL_ReturnUniformBufferToPool(
     VulkanRenderer *renderer,
-    VulkanUniformBuffer *uniformBuffer)
+    ImplicitVulkanUniformBuffer *uniformBuffer)
 {
     if (renderer->uniformBufferPoolCount >= renderer->uniformBufferPoolCapacity) {
         renderer->uniformBufferPoolCapacity *= 2;
         renderer->uniformBufferPool = SDL_realloc(
             renderer->uniformBufferPool,
-            renderer->uniformBufferPoolCapacity * sizeof(VulkanUniformBuffer *));
+            renderer->uniformBufferPoolCapacity * sizeof(ImplicitVulkanUniformBuffer *));
     }
 
     renderer->uniformBufferPool[renderer->uniformBufferPoolCount] = uniformBuffer;
@@ -8579,7 +8610,7 @@ static void VULKAN_INTERNAL_PushUniformData(
             length,
             commandBuffer->renderer->minUBOAlignment);
 
-    VulkanUniformBuffer *uniformBuffer;
+    ImplicitVulkanUniformBuffer *uniformBuffer;
 
     if (uniformBufferStage == VULKAN_UNIFORM_BUFFER_STAGE_VERTEX) {
         if (commandBuffer->vertexUniformBuffers[slotIndex] == NULL) {
@@ -8742,6 +8773,38 @@ static void VULKAN_WriteBufferToDescriptorSet(
     write.dstArrayElement = dst->array_element;
     write.descriptorCount = 1;
     write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    write.pImageInfo = NULL;
+    write.pBufferInfo = &info;
+    write.pTexelBufferView = NULL;
+
+    renderer->vkUpdateDescriptorSets(renderer->logicalDevice, 1, &write, 0, NULL);
+}
+
+static void VULKAN_WriteUniformBufferToDescriptorSet(
+    SDL_GPUDevice *driverData,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUUniformBuffer *uniformBuffer)
+{
+    VulkanRenderer *renderer = (VulkanRenderer *)driverData;
+    ExplicitDescriptorSetContainer *vulkanSet = (ExplicitDescriptorSetContainer *)dst->set;
+
+    // TODO: Track resources written to descriptor set?
+    VulkanBufferContainer *bufferContainer = (VulkanBufferContainer *)uniformBuffer;
+
+    VkWriteDescriptorSet write;
+    VkDescriptorBufferInfo info;
+
+    info.buffer = bufferContainer->activeBuffer->buffer;
+    info.offset = 0;
+    info.range = VK_WHOLE_SIZE;
+
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.pNext = NULL;
+    write.dstSet = vulkanSet->activeSet->descriptorSet;
+    write.dstBinding = dst->binding;
+    write.dstArrayElement = dst->array_element;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     write.pImageInfo = NULL;
     write.pBufferInfo = &info;
     write.pTexelBufferView = NULL;
@@ -9837,6 +9900,38 @@ static void VULKAN_UnmapTransferBuffer(
     (void)transferBuffer;
 }
 
+static void *VULKAN_MapUniformBuffer(
+    SDL_GPURenderer *driverData,
+    SDL_GPUUniformBuffer *uniformBuffer,
+    bool cycle)
+{
+    VulkanRenderer *renderer = (VulkanRenderer *)driverData;
+    VulkanBufferContainer *uniformBufferContainer = (VulkanBufferContainer *)uniformBuffer;
+
+    if (
+        cycle &&
+        SDL_GetAtomicInt(&uniformBufferContainer->activeBuffer->referenceCount) > 0) {
+        VULKAN_INTERNAL_CycleActiveBuffer(
+            renderer,
+            uniformBufferContainer);
+    }
+
+    Uint8 *bufferPointer =
+        uniformBufferContainer->activeBuffer->usedRegion->allocation->mapPointer +
+        uniformBufferContainer->activeBuffer->usedRegion->resourceOffset;
+
+    return bufferPointer;
+}
+
+static void VULKAN_UnmapUniformBuffer(
+    SDL_GPURenderer *driverData,
+    SDL_GPUUniformBuffer *uniformBuffer)
+{
+    // no-op because uniform buffers are persistently mapped
+    (void)driverData;
+    (void)uniformBuffer;
+}
+
 static void VULKAN_BeginCopyPass(
     SDL_GPUCommandBuffer *commandBuffer)
 {
@@ -10526,7 +10621,7 @@ static bool VULKAN_INTERNAL_AllocateCommandBuffer(
     commandBuffer->usedUniformBufferCapacity = 4;
     commandBuffer->usedUniformBufferCount = 0;
     commandBuffer->usedUniformBuffers = SDL_malloc(
-        commandBuffer->usedUniformBufferCapacity * sizeof(VulkanUniformBuffer *));
+        commandBuffer->usedUniformBufferCapacity * sizeof(ImplicitVulkanUniformBuffer *));
 
     commandBuffer->swapchainRequested = false;
 
@@ -14555,12 +14650,13 @@ static SDL_GPUDevice *VULKAN_CreateDevice(bool debugMode, bool preferLowPower, S
     renderer->uniformBufferPoolCount = 32;
     renderer->uniformBufferPoolCapacity = 32;
     renderer->uniformBufferPool = SDL_malloc(
-        renderer->uniformBufferPoolCapacity * sizeof(VulkanUniformBuffer *));
+        renderer->uniformBufferPoolCapacity * sizeof(ImplicitVulkanUniformBuffer *));
 
     for (i = 0; i < renderer->uniformBufferPoolCount; i += 1) {
         renderer->uniformBufferPool[i] = VULKAN_INTERNAL_CreateUniformBuffer(
             renderer,
-            UNIFORM_BUFFER_SIZE);
+            UNIFORM_BUFFER_SIZE,
+            NULL);
     }
 
     renderer->descriptorSetCachePoolCapacity = 8;

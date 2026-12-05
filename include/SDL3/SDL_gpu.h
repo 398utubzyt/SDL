@@ -455,8 +455,10 @@ typedef struct SDL_GPUBuffer SDL_GPUBuffer;
  */
 typedef struct SDL_GPUTransferBuffer SDL_GPUTransferBuffer;
 
+typedef struct SDL_GPUUniformBuffer SDL_GPUUniformBuffer;
+
 /**
- * An opaque handle representing a texture.
+ * An opaque handleSDL_GPUTransferBuffer representing a texture.
  *
  * \since This struct is available since SDL 3.2.0.
  *
@@ -1039,6 +1041,12 @@ typedef enum SDL_GPUTransferBufferUsage
     SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
     SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD
 } SDL_GPUTransferBufferUsage;
+
+typedef enum SDL_GPUUniformBufferUsage
+{
+    SDL_GPU_UNIFORMBUFFERUSAGE_GRAPHICS,
+    SDL_GPU_UNIFORMBUFFERUSAGE_COMPUTE
+} SDL_GPUUniformBufferUsage;
 
 /**
  * Specifies the format of a descriptor range.
@@ -1944,6 +1952,14 @@ typedef struct SDL_GPUTransferBufferCreateInfo
 
     SDL_PropertiesID props;            /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
 } SDL_GPUTransferBufferCreateInfo;
+
+typedef struct SDL_GPUUniformBufferCreateInfo
+{
+    SDL_GPUUniformBufferUsage usage; /**< How the uniform buffer is intended to be used by the client. */
+    Uint32 size;                     /**< The size in bytes of the uniform buffer. */
+
+    SDL_PropertiesID props; /**< A properties ID for extensions. Should be 0 if no extensions are needed. */
+} SDL_GPUUniformBufferCreateInfo;
 
 /* Pipeline state structures */
 
@@ -3432,6 +3448,12 @@ extern SDL_DECLSPEC SDL_GPUTransferBuffer * SDLCALL SDL_CreateGPUTransferBuffer(
 
 #define SDL_PROP_GPU_TRANSFERBUFFER_CREATE_NAME_STRING "SDL.gpu.transferbuffer.create.name"
 
+extern SDL_DECLSPEC SDL_GPUUniformBuffer *SDLCALL SDL_CreateGPUUniformBuffer(
+    SDL_GPUDevice *device,
+    const SDL_GPUUniformBufferCreateInfo *createinfo);
+
+#define SDL_PROP_GPU_UNIFORMBUFFER_CREATE_NAME_STRING "SDL.gpu.uniformbuffer.create.name"
+
 /* Debug Naming */
 
 /**
@@ -3615,6 +3637,10 @@ extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUBuffer(
 extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUTransferBuffer(
     SDL_GPUDevice *device,
     SDL_GPUTransferBuffer *transfer_buffer);
+
+extern SDL_DECLSPEC void SDLCALL SDL_ReleaseGPUUniformBuffer(
+    SDL_GPUDevice *device,
+    SDL_GPUUniformBuffer *uniform_buffer);
 
 /**
  * Frees the given compute pipeline as soon as it is safe to do so.
@@ -3848,6 +3874,11 @@ extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUBufferToDescriptorSet(
     SDL_GPUDevice *device,
     const SDL_GPUDescriptorSetLocation *dst,
     const SDL_GPUBufferBinding *binding);
+
+extern SDL_DECLSPEC void SDLCALL SDL_WriteGPUUniformBufferToDescriptorSet(
+    SDL_GPUDevice *device,
+    const SDL_GPUDescriptorSetLocation *dst,
+    SDL_GPUUniformBuffer *uniform_buffer);
 
 /**
  * Copies the data from one descriptor set to another.
@@ -4570,6 +4601,17 @@ extern SDL_DECLSPEC void * SDLCALL SDL_MapGPUTransferBuffer(
 extern SDL_DECLSPEC void SDLCALL SDL_UnmapGPUTransferBuffer(
     SDL_GPUDevice *device,
     SDL_GPUTransferBuffer *transfer_buffer);
+
+/* UniformBuffer Data */
+
+extern SDL_DECLSPEC void *SDLCALL SDL_MapGPUUniformBuffer(
+    SDL_GPUDevice *device,
+    SDL_GPUUniformBuffer *uniform_buffer,
+    bool cycle);
+
+extern SDL_DECLSPEC void SDLCALL SDL_UnmapGPUUniformBuffer(
+    SDL_GPUDevice *device,
+    SDL_GPUUniformBuffer *uniform_buffer);
 
 /* Copy Pass */
 
